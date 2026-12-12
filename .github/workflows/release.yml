@@ -1,5 +1,4 @@
 # GitHub Actions: при теге v* собрать портативную версию и установщик и выложить их в Releases.
-# Положить в .github/workflows/release.yml репозитория программы (см. README_ПУБЛИКАЦИЯ.md).
 name: release
 on:
   push:
@@ -28,7 +27,11 @@ jobs:
         run: Compress-Archive -Path dist/Arhivarius/* -DestinationPath "dist/Arhivarius-$env:VER-portable.zip"
       - name: Установщик
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVer=$env:VER" packaging\installer.iss'
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVer=$env:VER" packaging\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: softprops/action-gh-release@v2
         with:
           files: |

@@ -1,16 +1,20 @@
-; Inno Setup: установщик «Архивариуса» для Windows (без прав администратора, в профиль пользователя).
-; Сборка: iscc /DAppVer=2.1.0 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
+; Inno Setup: установщик «Архивариуса» для Windows. По умолчанию – без прав администратора, в профиль пользователя;
+; можно выбрать «для всех пользователей», папку программы и папку для рабочих данных (пишется в {app}\config.json).
+; Сборка: iscc /DAppVer=2.1.1 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
 #ifndef AppVer
-  #define AppVer "2.1.0"
+  #define AppVer "2.1.1"
 #endif
 [Setup]
 AppId={{6B0C7E2A-3F1D-4B8E-9A51-9C2D41E7B605}
 AppName=Архивариус
 AppVersion={#AppVer}
 AppPublisher=Архивариус
-DefaultDirName={localappdata}\Programs\Arhivarius
+DefaultDirName={autopf}\Arhivarius
+DisableDirPage=no
+UsePreviousAppDir=yes
 DefaultGroupName=Архивариус
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=Arhivarius-{#AppVer}-setup
 Compression=lzma2
@@ -33,8 +37,56 @@ Source: "..\dist\Arhivarius\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreve
 
 [Icons]
 Name: "{group}\Архивариус"; Filename: "{app}\Arhivarius.exe"
-Name: "{userdesktop}\Архивариус"; Filename: "{app}\Arhivarius.exe"; Tasks: desktopicon
-Name: "{userstartup}\Архивариус"; Filename: "{app}\Arhivarius.exe"; Tasks: autostart
+Name: "{autodesktop}\Архивариус"; Filename: "{app}\Arhivarius.exe"; Tasks: desktopicon
+Name: "{autostartup}\Архивариус"; Filename: "{app}\Arhivarius.exe"; Tasks: autostart
+
+[UninstallDelete]
+Type: files; Name: "{app}\config.json"
 
 [Run]
 Filename: "{app}\Arhivarius.exe"; Description: "Запустить Архивариус"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  DataPage: TInputDirWizardPage;
+
+procedure InitializeWizard;
+var
+  def: String;
+begin
+  DataPage := CreateInputDirPage(wpSelectDir, 'Папка для данных', 'Где хранить рабочие данные Архивариуса?',
+    'Здесь программа хранит индекс, тексты документов и миниатюры фото – со временем это несколько гигабайт. ' +
+    'Ваши файлы при этом остаются на своих местах. Если на диске C: мало места, выберите другой диск.',
+    False, 'Arhivarius');
+  DataPage.Add('Папка для данных:');
+  def := ExpandConstant('{param:DATADIR|}');
+  if def = '' then
+    def := ExpandConstant('{localappdata}\Arhivarius\data');
+  DataPage.Values[0] := GetPreviousData('DataDir', def);
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  SetPreviousData(PreviousDataKey, 'DataDir', DataPage.Values[0]);
+end;
+
+function JsonPath(p: String): String;
+begin
+  StringChangeEx(p, '\', '\\', True);
+  StringChangeEx(p, '"', '', True);
+  Result := '"' + p + '"';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  lines: TArrayOfString;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    ForceDirectories(DataPage.Values[0]);
+    SetArrayLength(lines, 1);
+    lines[0] := '{"data_dir": ' + JsonPath(DataPage.Values[0]) + ', "secrets_dir": ' +
+      JsonPath(AddBackslash(DataPage.Values[0]) + 'secrets') + '}';
+    SaveStringsToUTF8File(ExpandConstant('{app}\config.json'), lines, False);
+  end;
+end;
