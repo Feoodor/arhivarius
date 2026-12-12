@@ -93,7 +93,32 @@ def folder_tree(rows, depth=8):
             for L in range(1, min(len(c), depth) + 1):
                 cnt["/".join(c[:L])] += 1
     info = {p: (n, direct.get(p, 0)) for p, n in cnt.items()}
+    info = _fresh(info, rows)
     return info, set(info)
+
+
+def _fresh(info, rows):
+    """Индекс собирается редко: папки, которых на Диске уже нет (перестройка, перенос), убираем,
+    а новые разделы из planned_folders.txt, уже созданные на Диске, добавляем (без обхода Диска – только проверка папок)."""
+    from common import MOUNT
+    root = next((r["root"] for r in rows if r["root"].startswith("Основной архив")), "")
+    base = os.path.join(MOUNT, root) if root else ""
+    if not base or not os.path.isdir(base):
+        return info
+    info = {p: v for p, v in info.items() if os.path.isdir(os.path.join(base, *p.split("/")))}
+    from common import drive_folders  # папки, созданные после сборки индекса (перестройка, переносы из таблицы)
+    for p, v in drive_folders(root).items():
+        c = p.split("/")
+        if p not in info and v[0] and len(c) <= 3 and not UNSORTED.search(p) and not SKIP_TOP.match(c[0]):  # не раздувать промпт
+            info[p] = v
+    pf = os.path.join(DATA, "planned_folders.txt")
+    if os.path.exists(pf):
+        for p in (l.strip().strip("/") for l in open(pf, encoding="utf-8")):
+            if p and p not in info and os.path.isdir(os.path.join(base, *p.split("/"))):
+                c = p.split("/")
+                for L in range(1, len(c) + 1):
+                    info.setdefault("/".join(c[:L]), (0, 0))
+    return info
 
 
 def tree_lines(info, paths):
@@ -407,6 +432,9 @@ def build_user(r, text, neighbors, siblings, tree, proposed, extra=""):
 
 
 def call(system, user):
+    import ai_provider as AP
+    if AP.provider() != "ollama":  # облачный ИИ по ключу API («Настройки → Настроить ИИ»)
+        return AP.chat_json("Ты архивариус. Следуй правилам полностью.\n\n" + system, user, SCHEMA)
     for attempt in range(3):  # изредка ответ обрывается (зацикленное рассуждение) – повтор с небольшой температурой
         r = requests.post(OLLAMA_URL + "/api/chat", timeout=900, json={  # 15 минут: зависший запрос не должен держать разбор час
             "model": MODEL, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "60m",

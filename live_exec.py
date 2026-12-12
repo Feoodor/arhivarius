@@ -8,7 +8,7 @@
 при поиске, где файл сейчас.
 """
 import datetime, json, os, re, threading
-from common import DATA, MOUNT
+from common import DATA, MOUNT, remap_folder
 
 LIVE = os.path.join(DATA, "live_actions.jsonl")
 QUAR = "_Карантин_Архивариус"
@@ -88,7 +88,7 @@ def target(rec, r, src=None):
         if rec.get("choice") in ("fix_name", "fix_ext") or not rec.get("to"):  # только имя – файл остаётся там, где он сейчас
             dst_dir = os.path.dirname(src)
         else:
-            dst_dir = os.path.join(MOUNT, *rec["to"].split("/"))
+            dst_dir = os.path.join(MOUNT, *remap_folder(rec["to"]).split("/"))
         return os.path.join(dst_dir, clean_name(rec.get("new_name") or os.path.basename(src), src))
     if d == "quarantine":
         if QUAR in src:

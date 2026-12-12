@@ -38,7 +38,10 @@ DEFAULTS = {
     "main_root": "Основной архив",  # главный диск архива: относительно него пишутся папки без названия диска
     "etalon": "",                  # эталон для перебора папки: пусто – архив на Google Диске, иначе путь к папке
     "sort_copy": True,             # перебор папки: копировать в архив, исходную папку не трогать
-    "update_repo": "Feoodor/arhivarius",             # «владелец/репозиторий» на GitHub для проверки обновлений (пусто – не проверять)
+    "update_repo": "Feoodor/arhivarius",             # «владелец/репозиторий» на GitHub для проверки обновлений (пусто – Feoodor/arhivarius, «нет» – не проверять)
+    "ai_provider": "ollama",       # кто разбирает: ollama (ИИ на компьютере) | openrouter | gemini (облачный по ключу API)
+    "ai_model": "",                # модель для документов (пусто – по умолчанию провайдера)
+    "ai_vision_model": "",         # модель для фото
 }
 _cache = {"sig": None, "data": None}
 _lock = threading.RLock()
@@ -687,7 +690,11 @@ STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/htm
           "/app/styles": ("styles.html", "text/html")}
 
 
-OPEN_HOSTS = ("https://drive.google.com/", "https://docs.google.com/", "https://github.com/")
+OPEN_HOSTS = ("https://drive.google.com/", "https://docs.google.com/", "https://github.com/", "https://ollama.com/",
+              "https://openrouter.ai/", "https://aistudio.google.com/", "https://ai.google.dev/")
+
+
+_AI = {}
 
 
 def open_external(url, client):
@@ -758,9 +765,31 @@ def get(p, a, h):
         h._json(prompts())
     elif r == "prompts/preview":
         h._json(prompt_preview(a.get("key", "")))
+    elif r in ("ai", "ai/models", "ai/pull"):
+        import ai_provider as AP
+        try:
+            if r == "ai":
+                s = settings()
+                if a.get("hw") == "1" or "hw" not in _AI:
+                    _AI["hw"] = AP.hardware()
+                h._json({"provider": s.get("ai_provider") or "ollama", "model": s.get("ai_model", ""), "vision": s.get("ai_vision_model", ""),
+                         "keys": {p_: AP.has_key(p_) for p_ in AP.PROVIDERS}, "providers": AP.PROVIDERS,
+                         "hw": _AI["hw"], "ollama": AP.ollama_status(), "pull": AP.pull_status()})
+            elif r == "ai/models":
+                ms = AP.models(a.get("p", ""))
+                for m in ms:
+                    m["per1000"] = AP.estimate(m["in"], m["out"])
+                h._json({"models": ms})
+            else:
+                h._json(AP.pull_status())
+        except Exception as e:
+            h._json({"error": f"{type(e).__name__}: {e}"[:300]})
     elif r == "version":
         import app_update
         h._json(app_update.status(settings().get("update_repo", ""), force=a.get("force") == "1"))
+    elif r == "update/status":
+        import app_update
+        h._json(app_update.install_status())
     elif r == "check":
         r = C.static()["idx"].get(a.get("key", "")) or {}
         pct = a.get("pct")  # живая проверка правки: папку выбрал человек, «модели спорят» не считаем
@@ -800,6 +829,29 @@ def post(p, h):
             h._json(app_update.install(settings().get("update_repo", "")))
         except Exception as e:
             h._json({"ok": False, "note": f"{type(e).__name__}: {e}"[:200]})
+    elif r.startswith("ai/"):
+        import ai_provider as AP
+        try:
+            if r == "ai/key":
+                AP.save_key(j.get("p"), j.get("key"))
+                h._json({"ok": True})
+            elif r == "ai/forget":
+                AP.forget_key(j.get("p"))
+                h._json({"ok": True})
+            elif r == "ai/test":
+                h._json(AP.test(j.get("p"), j.get("model") or None))
+            elif r == "ai/use":
+                pv = j.get("p") or "ollama"
+                if pv != "ollama" and not AP.has_key(pv):
+                    raise ValueError("сначала вставьте ключ API")
+                save_settings({"ai_provider": pv, "ai_model": j.get("model", ""), "ai_vision_model": j.get("vision", "")})
+                h._json({"ok": True})
+            elif r == "ai/pull":
+                h._json(AP.pull(j.get("model", "")))
+            else:
+                h._send("{}", code=404)
+        except (ValueError, RuntimeError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
     elif r in ("sort_folder", "prompts/save", "prompts/restore", "prompts/use_draft"):
         try:
             if r == "sort_folder":

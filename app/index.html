@@ -193,6 +193,10 @@ html[data-theme=dark] .fic.pdf{background:#3d1c1a;color:#ff8a80}html[data-theme=
 .ract{display:flex;gap:2px;opacity:0;transition:opacity .1s}
 .row:hover .ract,.row.focus .ract{opacity:1}
 .ract .ib.ok{color:var(--good)}
+.ract .ib.del{color:var(--bad)}.ract .ib.del:hover{background:var(--bads,rgba(200,40,40,.1))}
+.th .del{position:absolute;bottom:5px;right:5px;width:26px;height:26px;border-radius:7px;border:0;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;opacity:0;transition:opacity .12s;cursor:pointer}
+.th:hover .del,.th:focus-within .del{opacity:1}.th .del:hover{background:#c0392b}.th .del svg{width:15px;height:15px}
+@media (hover:none){.th .del{opacity:.85}}
 .ract .ib.ok:hover{background:var(--goods)}
 /* части имени */
 .p-date{color:var(--p-date)}.p-out{color:var(--p-out);font-weight:650}.p-in{color:var(--p-in);font-weight:650}.p-type{color:var(--p-type)}.p-rel,.p-sep,.p-ext,.p-about{color:var(--p-rel);font-weight:400}
@@ -455,6 +459,21 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
  .top .sp+.btn{width:100%;justify-content:center}
 }
 @media (min-width:861px){.ract .ib span{display:none}}
+
+/* мастер «Настроить ИИ» */
+.aiopt{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.aiopt button{text-align:left;padding:12px;border:1px solid var(--ln2);border-radius:var(--r);background:var(--surf);cursor:pointer;line-height:1.35}
+.aiopt button b{display:block;margin-bottom:4px}.aiopt button.rec{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+.aiopt button small{color:var(--mu)}
+.steps{margin:8px 0 10px 0;padding-left:20px}.steps li{margin:4px 0;line-height:1.45}
+.aibar{height:8px;border-radius:4px;background:var(--surf3);overflow:hidden;margin:8px 0}.aibar i{display:block;height:100%;background:var(--ac);width:0}
+.ainote{font-size:13px;color:var(--mu);background:var(--surf2);border-radius:var(--r);padding:8px 10px;margin:8px 0}
+
+/* руководство «Как это работает» */
+#tourHi{position:fixed;z-index:90;border-radius:10px;box-shadow:0 0 0 3px var(--ac),0 0 0 9999px rgba(0,0,0,.55);pointer-events:none;transition:all .2s}
+#tourTip{position:fixed;z-index:91;width:min(380px,calc(100vw - 24px));background:var(--surf);color:var(--tx);border:1px solid var(--ln);border-radius:var(--rl);box-shadow:0 12px 40px rgba(0,0,0,.35);padding:16px}
+#tourTip h3{margin:0 0 6px;font-size:16px}#tourTip p{margin:0 0 8px;font-size:14px;line-height:1.45}#tourTip .why{color:var(--mu);font-size:13px}
+#tourTip .tf{display:flex;gap:8px;align-items:center;margin-top:10px}#tourTip .tf .n{color:var(--fa);font-size:12px;margin-right:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}}
 </style>
 </head>
@@ -507,6 +526,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
  <symbol id="i-box" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9M10 13h4"/></symbol>
  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -552,7 +572,7 @@ const LVL={bad:['!','Ошибка'],warn:['?','Проверить'],fix:['✓','
 function EX(){return !S.settings||S.settings.exec_now!==false}
 /* надписи зависят от настройки «Переносить сразу»: выключена – решения только записываются */
 function MV(){return EX()?{verb:'Перенести',acc:'Принять и перенести',save:'Сохранить и перенести',sure:'Перенести все уверенные',done:'Перенесено'}:{verb:'Принять',acc:'Принять (перенос – позже)',save:'Сохранить решение',sure:'Принять все уверенные',done:'Решение записано'}}
-const DEC={move:'Перенесено',quarantine:'В карантин',defer:'Отложено',leave:'Оставлено на месте',undo:'Отменено',rename:'Имя принято'};
+const DEC={move:'Перенесено',quarantine:'Удалено (в карантин)',defer:'Отложено',leave:'Оставлено на месте',undo:'Отменено',rename:'Имя принято'};
 const GRP={src:'По исходной папке',dst:'По предложенной папке',none:'Без групп'};
 const MODELS={gemma:'Gemma',qwen:'Qwen',haiku:'Haiku',cloud:'Sonnet',recheck:'Повторный разбор',final:'Итог'};
 const ACCENTS={blue:['#0f74d0','#4a9df0','#3b82f6','#06b6d4'],violet:['#6d4ee0','#9d86f5','#7c3aed','#ec4899'],teal:['#0b7069','#3cc3b4','#0d9488','#22c55e'],
@@ -797,7 +817,7 @@ function rowHTML(it,i){
     <div class="rfold">${ic('folder')}${crumbs(p.folder,p.isNew)}</div>
     <div class="rchips">${it.failed?`<span class="chip bad" title="${esc(it.failed.note)}">Не перенесено: ${esc(it.failed.note.slice(0,80))}</span>`:''}${it._parked?`<span class="chip">${it._parked==='leave'?'Оставлен как есть':'Отложен'}</span>`:''}${it.named?'<span class="chip ok" title="Файл уже переименован, папка ещё не выбрана">Имя принято · место под вопросом</span>':''}${it._edited?'<span class="chip fix">Ваша правка</span>':''}${it._choice&&it._choice!==it.rec?`<span class="chip">${esc(MODELS[it._choice]||it._choice)}</span>`:''}${chips(qOf(it))}</div></div>
    ${ring(p.pct)}
-   <div class="ract"><button class="ib ok" data-a="accept" title="${MV().acc} (Enter)">${ic('check')}<span>Принять</span></button><button class="ib" data-a="edit" title="Изменить имя или папку (E)">${ic('edit')}<span>Изменить</span></button>${it._parked?`<button class="ib" data-a="unpark" title="Вернуть в разбор">${ic('undo')}<span>Вернуть</span></button>`:`<button class="ib" data-a="defer" title="Отложить (S)">${ic('clock')}<span>Позже</span></button>`}<button class="ib" data-a="menu" title="Ещё действия" aria-label="Ещё">${ic('more')}</button></div></div>`;
+   <div class="ract"><button class="ib ok" data-a="accept" title="${MV().acc} (Enter)">${ic('check')}<span>Принять</span></button><button class="ib" data-a="edit" title="Изменить имя или папку (E)">${ic('edit')}<span>Изменить</span></button>${it._parked?`<button class="ib" data-a="unpark" title="Вернуть в разбор">${ic('undo')}<span>Вернуть</span></button>`:`<button class="ib" data-a="defer" title="Отложить (S)">${ic('clock')}<span>Позже</span></button>`}<button class="ib del" data-a="del" title="Удалить: файл уйдёт в карантин, вернуть можно из журнала (Q)">${ic('trash')}<span>Удалить</span></button><button class="ib" data-a="menu" title="Ещё действия" aria-label="Ещё">${ic('more')}</button></div></div>`;
 }
 
 /* ---------- Фото ---------- */
@@ -819,9 +839,10 @@ function v_photos(){
       <button class="btn sm ghost" data-a="pgToggle" aria-expanded="${!!open}">${open?'Скрыть имена':'Показать имена'}</button>
       ${dis?`<button class="btn sm" data-a="pgAlign">Как остальные (${dis})</button>`:''}
       ${named<mem.length?`<button class="btn sm" data-a="pgNames" title="Переименовать фото на месте, а папку выбрать позже">${ic('text')}Принять только имена</button>`:''}
+      <button class="btn sm" data-a="pgDel" title="Все фото группы – в карантин, вернуть можно из журнала">${ic('trash')}Удалить группу</button>
       <button class="btn sm pri" data-a="pgAccept">${ic('check')}Принять группу</button></div>
       <div class="thumbs">${mem.map(m=>{const it=S.byKey.get(m.key);const cls=m.fixed?'fixd':m.agree?'agr':'dis';const i=order.length;order.push(it);const p=prop(it);
-        return `<div class="th ${cls} ${it.named?'named':''} ${it.failed?'dis':''}" data-k="${esc(m.key)}" data-i="${i}" data-a="open" title="${esc(m.time)}\n${esc(p.name)}\n→ ${esc(p.folder)}${it.failed?'\nНе перенесено: '+esc(it.failed.note):''}"><img loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><button class="cbx" data-a="sel" aria-label="Выбрать">${ic('check')}</button><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div>
+        return `<div class="th ${cls} ${it.named?'named':''} ${it.failed?'dis':''}" data-k="${esc(m.key)}" data-i="${i}" data-a="open" title="${esc(m.time)}\n${esc(p.name)}\n→ ${esc(p.folder)}${it.failed?'\nНе перенесено: '+esc(it.failed.note):''}"><img loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><button class="cbx" data-a="sel" aria-label="Выбрать">${ic('check')}</button><button class="del" data-a="del" title="Удалить это фото (в карантин)" aria-label="Удалить фото">${ic('trash')}</button><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div>
       ${open?`<div class="pnames">${mem.map(m=>{const it=S.byKey.get(m.key);const p=prop(it);return `<div><span class="faint">${esc(m.time.slice(11,16))}</span><span class="rnew">${nameHTML(p.name)}<span class="faint" style="display:block">${it.named?'имя принято · ':''}${esc(p.folder)}</span></span><button class="btn sm ghost" data-a="pgEdit" data-k="${esc(m.key)}">${ic('edit')}</button></div>`}).join('')}</div>`:''}</div>`;
   }
   h+=gh||'<div class="muted" style="margin:8px 0 16px">Групп по времени съёмки нет.</div>';
@@ -856,7 +877,7 @@ function v_dupes(){
   const extra=gs.reduce((a,g)=>a+dupeLeft(g).filter(f=>f.key!==g._keep).length,0);
   h+=`<div class="tools"><span class="muted">Какой оставлять:</span><select class="inp" id="drule" style="width:auto;height:32px">${Object.entries(DRULES).map(([k,v])=>`<option value="${k}" ${S.dupeRule===k?'selected':''}>${v}</option>`).join('')}</select>
    <span class="faint" style="font-size:12px">ваш выбор в группе правило не меняет</span>
-   <span class="sp" style="flex:1"></span><button class="btn sm" data-a="dupeAll">${ic('box')}Во всех группах – лишние в карантин (${extra})</button></div>`;
+   <span class="sp" style="flex:1"></span><button class="btn sm" data-a="dupeAll">${ic('box')}Во всех группах – удалить лишние (${extra})</button></div>`;
   h+=gs.map(g=>{const left=dupeLeft(g);const out=left.filter(f=>f.key!==g._keep).length;
    return `<div class="dgroup" data-g="${esc(g.group)}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${plural(left.length,'файл','файла','файлов')}</b><span class="muted" style="font-size:12.5px">подсказка: ${esc(g.why)}${g._manual?' · выбрано вами':''}</span><span style="flex:1"></span><button class="btn sm" data-a="dupeOne" ${out?'':'disabled'}>Лишние – в карантин (${out})</button></div>
    <div class="dfiles">${g.files.map(f=>{const gone=S.dupeGone.has(f.key)||(S.byKey.get(f.key)||{})._done;const it={key:f.key,name:f.name,step:/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name)?'photo':''};const keep=g._keep===f.key;
@@ -903,11 +924,11 @@ function v_inbox(){
     if(!its.length){h+=`<div class="card muted">${run?`ИИ разбирает… ${job.done||0} из ${job.total||'?'}`:`Файлов для разбора нет${job.note?': '+esc(job.note):''}.`}</div>`;continue}
     if(run)h+=`<div class="faint" style="font-size:12px;margin-bottom:6px">ИИ ещё разбирает: ${job.done||0} из ${job.total||'?'} – готовые можно принимать.</div>`;
     h+=`<div class="list">`+its.map(r=>{const p=pvProp(r);const d=r.decision;const done=d&&d.decision!=='undo';const how=d&&d.exec&&d.exec.how;
-      const st=!done?'':d.exec&&d.exec.planned?['warn','Решение записано – перенос кнопкой «Перенести сейчас»']:d.exec&&d.exec.ok===false?['bad','Не выполнено: '+(d.exec.note||'')]:d.decision==='quarantine'?['ok',d.exec&&d.exec.how==='skip'?'Не берём в архив':'В карантин']:['ok',how==='copy'?'Скопировано':'Перенесено'];
+      const st=!done?'':d.exec&&d.exec.planned?['warn','Решение записано – перенос кнопкой «Перенести сейчас»']:d.exec&&d.exec.ok===false?['bad','Не выполнено: '+(d.exec.note||'')]:d.decision==='quarantine'?['ok',d.exec&&d.exec.how==='skip'?'Не берём в архив':'Удалено (в карантин)']:['ok',how==='copy'?'Скопировано':'Перенесено'];
       return `<div class="row" data-job="${esc(job.id)}" data-pk="${esc(r.pkey)}"><span class="cbx" aria-hidden="true" style="visibility:hidden"></span>${ficon({key:'',name:r.name})}
        <div class="rm"><div class="rold" title="${esc(r.src||r.rel||r.name)}">Оригинал: ${esc(r.rel||r.name)}</div><div class="rnew">${nameHTML(p.name||r.name)}</div><div class="rfold">${ic('folder')}${crumbs(done&&d.exec&&d.exec.to?d.exec.to.split('/').slice(0,-1).join('/'):p.folder)}</div>
        ${p.why?`<div class="faint" style="font-size:12px;margin-top:3px">${esc(p.why)}</div>`:''}${r.q&&r.q.checks.length&&!done?`<div class="rchips">${chips(r.q)}</div>`:''}${st?`<div class="rchips"><span class="chip ${st[0]}">${esc(st[1])}</span></div>`:''}</div>
-       ${ring(p.pct)}<div class="ract">${done?`<button class="ib" data-a="pvUndo" title="Отменить">${ic('undo')}<span>Отменить</span></button>`:`<button class="ib ok" data-a="pvAccept" title="${EX()?'Принять и выполнить':'Принять (перенос – позже)'}">${ic('check')}<span>Принять</span></button><button class="ib" data-a="pvEdit" title="Изменить">${ic('edit')}<span>Изменить</span></button><button class="ib" data-a="pvQuar" title="${b.external?'Не брать в архив':'В карантин'}">${ic('box')}<span>${b.external?'Не брать':'Карантин'}</span></button>`}</div></div>`}).join('')+`</div>`;
+       ${ring(p.pct)}<div class="ract">${done?`<button class="ib" data-a="pvUndo" title="Отменить">${ic('undo')}<span>Отменить</span></button>`:`<button class="ib ok" data-a="pvAccept" title="${EX()?'Принять и выполнить':'Принять (перенос – позже)'}">${ic('check')}<span>Принять</span></button><button class="ib" data-a="pvEdit" title="Изменить">${ic('edit')}<span>Изменить</span></button><button class="ib del" data-a="pvQuar" title="${b.external?'Не брать в архив':'Удалить: в карантин, вернуть можно из журнала'}">${ic('trash')}<span>${b.external?'Не брать':'Удалить'}</span></button>`}</div></div>`}).join('')+`</div>`;
   }
   return h;
 }
@@ -990,6 +1011,9 @@ function v_rules(){
     ${p.history.length?`<select class="inp" id="ruleHist" style="max-width:260px"><option value="">История: ${p.history.length}</option>${p.history.map(x=>`<option value="${esc(x.id)}">${esc(x.time)}</option>`).join('')}</select><button class="btn" data-a="ruleRestore" data-id="${p.id}">${ic('undo')}Вернуть эту версию</button>`:''}</div>
    <div class="faint" style="font-size:12px;margin-top:8px">Новые правила действуют со следующего разбора. Длинные правила – дороже в облачных моделях и медленнее на ПК.</div></div>`;
   return h}
+function updWatch(){api('/api/app/update/status').then(d=>{const b=$('#updProg');const pc=d.total?Math.round(100*d.done/d.total):0;
+  if(b)b.innerHTML=d.error?`<span style="color:var(--bad)">Не получилось: ${esc(d.error)}</span>`:d.started?'Установщик запущен – программа сейчас закроется и откроется после установки.':d.busy?`Скачиваю установщик: ${pc}%<div class="aibar"><i style="width:${pc}%"></i></div>`:'';
+  if(d.busy||d.started)setTimeout(updWatch,1000)}).catch(()=>{})}
 function checkVersion(force){api('/api/app/version'+(force?'?force=1':'')).then(v=>{S.version=v&&!v.error?v:(v||{});if(S.view==='settings'||S.view==='overview')softRender()})}
 function v_lessons(){
   let h=`<div class="top"><div><h1>Уроки ИИ</h1><p class="sub">Правила, которые программа вывела из ваших ручных правок (имя, тип, метка Вх/Исх, папка): правка, повторённая хотя бы дважды, становится уроком. Включённые уроки проверка применяет сразу, а модели получают их в подсказке – текст «Модель получает» ниже. Выключите то, что выведено неверно.</p></div><div class="sp"></div><button class="btn" data-a="rebuildLessons">${ic('spark')}Пересобрать из правок</button></div>`;
@@ -1024,10 +1048,11 @@ function v_shortcuts(){
 
 /* ---------- Настройки ---------- */
 function v_settings(){
+  if(!S.ai&&!S._aiL){S._aiL=1;aiLoad().then(()=>{if(S.view==='settings')softRender()})}
   const s=S.settings,L=look();
   const tog=(k,t,d)=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><button class="switch ${s[k]!==false&&s[k]?'on':''}" data-a="setTog" data-k="${k}" role="switch" aria-label="${esc(t)}"></button></div></div>`;
   const num=(k,t,d,min,max,step=1,suf='%')=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><input type="range" class="rng" min="${min}" max="${max}" step="${step}" value="${s[k]??''}" data-set="${k}"><b style="width:48px;text-align:right" id="v_${k}">${s[k]??''}${suf}</b></div></div>`;
-  return `<div class="top"><div><h1>Настройки</h1><p class="sub">Сохраняются сразу.</p></div></div>
+  return `<div class="top"><div><h1>Настройки</h1><p class="sub">Сохраняются сразу.</p></div><div class="sp"></div><button class="btn pri" data-a="tour">${ic('eye')}Как это работает</button></div>
   <h2>Вид</h2>
   <div class="set"><div><b>Тема</b></div><div class="d">«Как в системе» следует настройке Windows или Android.</div><div class="c"><div class="seg">${[['system','Как в системе'],['light','Светлая'],['dark','Тёмная']].map(o=>`<button class="${L.theme===o[0]?'on':''}" data-a="look" data-k="theme" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
   <div class="set"><div><b>Стиль</b></div><div class="d">Notion – по умолчанию. Остальные варианты – в <a href="/app/styles" target="_blank">галерее стилей</a>.</div><div class="c"><div class="seg">${[['notion','Notion'],['apple','iOS'],['linear','Linear'],['icon','Иконопись']].map(o=>`<button class="${L.style===o[0]?'on':''}" data-a="look" data-k="style" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
@@ -1050,10 +1075,12 @@ function v_settings(){
   <div class="set"><div><b>Эталон архива</b></div><div class="d">Папка, по образцу которой раскладываются файлы при переборе. Пусто – архив на Google Диске.</div><div class="c" style="min-width:280px"><div class="pick"><input class="inp" id="setEtalon" data-settext="etalon" value="${esc(s.etalon||'')}"><button class="btn" data-a="fsPick" data-t="setEtalon">Выбрать…</button></div></div></div>
   ${tog('sort_copy','Копировать, а не переносить','При переборе папки с компьютера файлы копируются в архив, исходная папка остаётся как была. Для папки на самом Google Диске файлы всегда переносятся внутри Диска.')}
   <div class="set"><div><b>Главный диск архива</b></div><div class="d">Папки без названия диска считаются папками этого диска.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="main_root" value="${esc(s.main_root||'')}"></div></div>
+  <h2>ИИ</h2>
+  <div class="set" id="setAI"><div><b>Кто разбирает файлы</b></div><div class="d" id="aiNow">${aiNowText()}</div><div class="c"><button class="btn pri" data-a="aiWizard">${ic('spark')}Настроить ИИ</button></div></div>
   <h2>Обновления</h2>
-  <div class="set"><div><b>Версия ${esc((S.version||{}).version||'')}</b></div><div class="d">${S.version&&S.version.newer?`Доступна <b>${esc(S.version.latest.tag)}</b> от ${esc((S.version.latest.published||'').slice(0,10))}. <a href="${esc(S.version.latest.page)}" target="_blank" rel="noopener">Что нового</a>`:S.version&&S.version.latest?'У вас последняя версия.':S.version&&S.version.error?'Не удалось проверить: '+esc(S.version.error):s.update_repo?'Проверяю…':'Укажите репозиторий на GitHub, чтобы программа сама предлагала обновления.'}</div>
+  <div class="set"><div><b>Версия ${esc((S.version||{}).version||'')}</b></div><div class="d">${S.version&&S.version.newer?`Доступна <b>${esc(S.version.latest.tag)}</b> от ${esc((S.version.latest.published||'').slice(0,10))}. <a href="${esc(S.version.latest.page)}" target="_blank" rel="noopener">Что нового</a>`:S.version&&S.version.latest?'У вас последняя версия.':S.version&&S.version.error?'Не удалось проверить: '+esc(S.version.error):S.version&&!S.version.repo?'Проверка обновлений выключена.':'Проверяю…'}${S.version&&S.version.newer&&!S.version.frozen?'<br><span class="faint">Эта копия запущена из рабочей папки с исходным кодом и обновляется вместе с ней – установщик нужен только для других компьютеров.</span>':''}<div id="updProg"></div></div>
    <div class="c">${S.version&&S.version.newer&&S.version.installer&&S.version.frozen?`<button class="btn pri" data-a="installUpdate">${ic('upload')}Установить</button>`:''}<button class="btn" data-a="checkUpdate">Проверить</button></div></div>
-  <div class="set"><div><b>Репозиторий обновлений</b></div><div class="d">«владелец/имя» на GitHub. Программа раз в 6 часов спрашивает только номер последнего выпуска; о вас ничего не передаётся.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="update_repo" placeholder="владелец/arhivarius" value="${esc(s.update_repo||'')}"></div></div>
+  <div class="set"><div><b>Репозиторий обновлений</b></div><div class="d">Где искать новые версии. Пусто – Feoodor/arhivarius; «нет» – не проверять. Программа раз в 6 часов спрашивает только номер последнего выпуска; о вас ничего не передаётся.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="update_repo" placeholder="Feoodor/arhivarius" value="${esc(s.update_repo||'')}"></div></div>
   <h2>Про программу</h2>
   <div class="muted" style="font-size:13px">Работает на ПК отдела, файлы не уходят в интернет. Локальный ИИ – Ollama (одна модель на видеокарте за раз). Haiku используется для повторной проверки, если вход в Claude выполнен. Адрес для телефона в той же сети – этот же, с IP компьютера.</div>`;
 }
@@ -1082,7 +1109,7 @@ function renderPeek(){
    ${it._parked?`<div class="suggest"><span class="t">${it._parked==='leave'?'Файл оставлен как есть.':'Файл отложен.'} Его можно принять отсюда или вернуть в разбор.</span><button class="btn sm" data-a="unpark">Вернуть в разбор</button></div>`:''}
    <div class="pkacts"><button class="btn pri" data-a="accept">${ic('check')}Принять</button><button class="btn" data-a="edit">${ic('edit')}Изменить</button>
     ${it.named?'':`<button class="btn" data-a="nameOnly" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button>`}
-    ${it._parked?'':`<button class="btn" data-a="defer">${ic('clock')}Позже</button>`}<button class="btn ghost" data-a="menu">${ic('more')}</button></div>
+    ${it._parked?'':`<button class="btn" data-a="defer">${ic('clock')}Позже</button>`}<button class="btn danger" data-a="del" title="Файл уйдёт в карантин, вернуть можно из журнала">${ic('trash')}Удалить</button><button class="btn ghost" data-a="menu">${ic('more')}</button></div>
    ${pg&&pg.fix_folder&&pg.fix_folder!==p.folder?`<div class="suggest"><span class="t">${esc(pg.code==='photo_group'?'Как другие фото этого часа:':pg.code==='year'?'Папка нужного года:':pg.code==='learned'?'Вы обычно переносите такие файлы сюда:':'Предлагаю папку:')} <b>${esc(pg.fix_folder)}</b>${pg.fix_folder_new?' <span class="badge">новая</span>':''}</span><button class="btn sm" data-a="useFolder" data-f="${esc(pg.fix_folder)}">Взять</button></div>`:''}
    ${pb&&pb.back_folder&&pb.back_folder!==p.folder?`<div class="suggest"><span class="t">Если модель была права – её папка: <b>${esc(pb.back_folder)}</b></span><button class="btn sm" data-a="useFolder" data-f="${esc(pb.back_folder)}">Вернуть</button></div>`:''}
    <div class="sec"><h4>Почему ${p.pct!=null?p.pct+'%':'такая оценка'}</h4><div class="why">${why.length?why.map(c=>`<div class="wl ${c.level}"><span class="ico">${LVL[c.level][0]}</span><div>${esc(c.msg)}</div>${c.cap?`<span class="cap">не выше ${c.cap}%</span>`:''}</div>`).join(''):'<div class="wl ok"><span class="ico">✓</span><div>Проверка кодом замечаний не нашла.</div></div>'}</div>${calc}</div>
@@ -1114,7 +1141,7 @@ function markRows(){$$('#view .row[data-i], #view .th[data-i]').forEach(r=>{cons
 function renderBulk(){
   const b=$('#bulk');const n=S.sel.size;
   if(!n){b.classList.remove('on');return}
-  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bName" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('box')}Карантин</button><button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
+  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bName" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('trash')}Удалить</button><button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
   b.classList.add('on');
 }
 
@@ -1291,9 +1318,142 @@ function rowMenu(it,x,y){
    {id:'op',t:'Подробности',icon:'eye',k:'Space',run:()=>openPeek(k)},'-',
    it._parked?{id:'up',t:'Вернуть в разбор',icon:'undo',run:()=>undo([k],'Возвращено в разбор')}:{id:'def',t:'Отложить',icon:'clock',k:'S',run:()=>decide([k],'defer')},
    {id:'lv',t:'Оставить как есть',icon:'pin',k:'L',run:()=>decide([k],'leave')},
-   {id:'q',t:'В карантин',icon:'box',k:'Q',danger:true,run:()=>decide([k],'quarantine')},'-',
+   {id:'q',t:'Удалить (в карантин)',icon:'trash',k:'Q',danger:true,run:()=>decide([k],'quarantine')},'-',
    {id:'cp',t:'Копировать предложенное имя',icon:'copy',run:()=>{navigator.clipboard&&navigator.clipboard.writeText(p.name);toast('Имя скопировано')}},
    {id:'cf',t:'Копировать путь папки',icon:'folder',run:()=>{navigator.clipboard&&navigator.clipboard.writeText(p.folder);toast('Путь скопирован')}}]);
+}
+
+/* ---------- мастер «Настроить ИИ»: ИИ на компьютере (Ollama) или облачный по ключу API ---------- */
+const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)'};
+function aiNowText(){const a=S.ai;if(!a)return 'ИИ на этом компьютере (Ollama) или облачный по ключу API.';
+  return `Сейчас: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?` · ${esc(a.model)}`:''}. ${a.provider==='ollama'?esc(a.ollama.note):''}`}
+async function aiLoad(hw){const j=await api('/api/app/ai'+(hw?'?hw=1':''));if(!j.error)S.ai=j;return j}
+async function aiWizard(step){
+  const a=S.ai&&!step?S.ai:await aiLoad(!S.ai);if(a.error){toast('Не получилось: '+a.error,'warn');return}
+  const hw=a.hw||{},ol=a.ollama||{};
+  const gpu=(hw.gpus||[]).map(g=>esc(g.name)+(g.vram?` (${g.vram} ГБ)`:'')).join(', ')||'не определилась';
+  openModal(`<div class="dlg"><div class="dh"><b>Настроить ИИ</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <p style="margin-top:0">ИИ читает документ и предлагает имя и папку. Его можно запускать на этом компьютере или в облаке по ключу API.</p>
+   <div class="ainote"><b>Ваш компьютер:</b> память ${hw.ram||'?'} ГБ, видеокарта: ${gpu}.<br>${esc(hw.verdict||'')}</div>
+   <div class="aiopt">
+    <button class="${hw.local_ok?'rec':''}" data-ai="ollama"><b>На этом компьютере</b><small>Бесплатно, документы не уходят в интернет. Нужна видеокарта NVIDIA от 6 ГБ.${hw.local_ok?' Рекомендую.':''}</small></button>
+    <button class="${hw.local_ok?'':'rec'}" data-ai="gemini"><b>Google Gemini</b><small>Есть бесплатный уровень с дневным лимитом. Подходит для пробы.</small></button>
+    <button data-ai="openrouter"><b>OpenRouter</b><small>Сотни моделей, платите только за разобранное: около 1–3 $ за тысячу документов.</small></button>
+   </div>
+   <div class="ainote">Сейчас выбрано: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?' · '+esc(a.model):''}.</div></div></div>`);
+  $$('[data-ai]').forEach(b=>b.onclick=()=>b.dataset.ai==='ollama'?aiLocal():aiCloud(b.dataset.ai));
+}
+function aiOpen(url){api('/api/app/open?url='+encodeURIComponent(url)).then(r=>{if(!r||!r.ok)window.open(url,'_blank','noopener')})}
+async function aiLocal(){
+  const a=await aiLoad(),hw=a.hw||{},ol=a.ollama||{};const have=ol.models||[];
+  // уже скачанная проверенная модель лучше рекомендации «по видеокарте»: она у вас уже работает
+  const KD=['qwen3.8:27b','gemma4:26b-a4b','gemma4:12b','gemma4:e4b'],KV=['gemma4:26b-a4b','gemma4:12b','gemma4:e4b'];
+  const rec=KD.find(m=>have.includes(m))||hw.local_model||'gemma4:e4b',recv=KV.find(m=>have.includes(m))||hw.local_vision||rec;const pl=a.pull||{};
+  openModal(`<div class="dlg"><div class="dh"><button class="ib" data-a="aiBack">${ic('back')}</button><b>ИИ на этом компьютере</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   ${ol.running?`<p style="margin-top:0">Ollama работает. ${have.length?'Установлены модели: <b>'+have.map(esc).join(', ')+'</b>.':'Моделей пока нет.'}</p>`:
+   `<p style="margin-top:0">Для ИИ на компьютере нужна бесплатная программа <b>Ollama</b>. Она ставится как обычная программа, терминал не нужен.</p>
+    <ol class="steps"><li>Нажмите «Скачать Ollama» – откроется её сайт. Скачайте установщик для Windows и запустите его.</li>
+    <li>После установки Ollama работает сама (значок ламы у часов).</li><li>Вернитесь сюда и нажмите «Проверить снова».</li></ol>
+    <div style="display:flex;gap:8px"><button class="btn pri" data-a="aiGetOllama">Скачать Ollama</button><button class="btn" data-a="aiRecheck">Проверить снова</button></div>`}
+   ${ol.running?`<p><b>Рекомендую:</b> ${esc(rec)}${recv!==rec?` и ${esc(recv)} для фото`:''}${have.includes(rec)?' – уже скачаны.':` (около ${hw.local_size||'?'} ГБ на диске).`}
+     ${hw.local_ok?'':' Видеокарта слабая или не определилась: модель будет работать медленно.'}</p>
+    <label class="muted" style="font-size:13px">Модель для документов</label>
+    <select class="inp" id="aiLm">${[...new Set([...have.filter(m=>!/embed|bge/.test(m)),rec])].map(m=>`<option ${m===(a.provider==='ollama'&&a.model||rec)?'selected':''}>${esc(m)}</option>`).join('')}</select>
+    <label class="muted" style="font-size:13px;display:block;margin-top:8px">Модель для фото (должна понимать картинки)</label>
+    <select class="inp" id="aiLv">${[...new Set([...have.filter(m=>!/embed|bge|qwen3\.8/.test(m)),recv])].map(m=>`<option ${m===(a.provider==='ollama'&&a.vision||recv)?'selected':''}>${esc(m)}</option>`).join('')}</select>
+    <div id="aiPull" class="ainote" style="display:${pl.busy||pl.error?'block':'none'}"></div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-a="aiPullGo">Скачать выбранные модели</button><span class="sp" style="flex:1"></span><button class="btn pri" data-a="aiUseLocal">Использовать</button></div>
+    <p class="faint" style="font-size:12px">Скачивание идёт в фоне через Ollama, окно можно закрыть. Одновременно на видеокарте держится одна модель.</p>`:''}
+  </div></div>`);
+  if(pl.busy)aiPullWatch();
+}
+function aiPullWatch(){clearTimeout(S._aiPullT);const box=$('#aiPull');if(!box)return;
+  api('/api/app/ai/pull').then(p=>{const b=$('#aiPull');if(!b)return;b.style.display='block';
+    const pc=p.total?Math.round(100*p.done/p.total):0;
+    b.innerHTML=p.error?`Не получилось скачать ${esc(p.model)}: ${esc(p.error)}`:p.busy?`Скачиваю ${esc(p.model)}: ${esc(p.status)} ${p.total?pc+'%':''}<div class="aibar"><i style="width:${pc}%"></i></div>`:`${esc(p.model)}: ${esc(p.status||'готово')}`;
+    if(p.busy)S._aiPullT=setTimeout(aiPullWatch,1500);else if(S._aiQueue&&S._aiQueue.length){api('/api/app/ai/pull',{model:S._aiQueue.shift()}).then(()=>setTimeout(aiPullWatch,800))}else if(!p.error)aiLoad().then(()=>toast('Модель скачана'))})}
+const GUIDE={
+ gemini:{t:'Google Gemini',price:'Бесплатный уровень: несколько запросов в минуту и ограничение в день – хватает на десятки или сотни файлов в день. Когда лимит кончится, программа подождёт и продолжит.',
+  steps:['Нажмите «Открыть Google AI Studio» и войдите своим аккаунтом Google.','Нажмите «Create API key» (Создать ключ API). Если попросит проект – выберите любой или создайте новый.','Нажмите на значок копирования рядом с ключом.','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
+  privacy:'На бесплатном уровне Google может использовать присланные тексты для улучшения своих сервисов. Документы с личными данными лучше разбирать ИИ на компьютере или на платном уровне.',open:'Открыть Google AI Studio'},
+ openrouter:{t:'OpenRouter',price:'Платите только за разобранное. Рекомендую DeepSeek V4.1 Flash: хорошо понимает русский, читает фото, около 2–3 $ за тысячу документов. Самая дешёвая из толковых – Qwen 4 35B (меньше 1 $ за тысячу), но проверьте её на десятке файлов.',
+  steps:['Нажмите «Открыть OpenRouter» и зарегистрируйтесь (Sign up) – можно через Google.','Пополните счёт: Settings → Credits → Add credits, карта. Для начала хватит 5 $.','Откройте Settings → Keys → Create key, дайте ключу любое имя и скопируйте его (он показывается один раз).','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
+  privacy:'Тексты документов уходят выбранной модели через OpenRouter. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть OpenRouter'}};
+async function aiCloud(pv){
+  const a=await aiLoad();const g=GUIDE[pv],P=a.providers[pv];
+  openModal(`<div class="dlg"><div class="dh"><button class="ib" data-a="aiBack">${ic('back')}</button><b>${esc(g.t)}</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <p style="margin-top:0">${esc(g.price)}</p>
+   <ol class="steps">${g.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+   <button class="btn" id="aiSite">${esc(g.open)}</button>
+   <div class="ainote">${esc(g.privacy)}</div>
+   <label class="muted" style="font-size:13px">Ключ API ${a.keys[pv]?'<span class="chip ok">сохранён</span>':''}</label>
+   <div class="pick"><input class="inp" id="aiKey" type="password" autocomplete="off" placeholder="${a.keys[pv]?'ключ сохранён – вставьте новый, чтобы заменить':'вставьте ключ сюда (Ctrl+V)'}"><button class="btn" id="aiSave">Сохранить и проверить</button></div>
+   <div id="aiRes" class="ainote" style="display:none"></div>
+   <div id="aiModels" style="margin-top:10px">${a.keys[pv]?'<div class="skel" style="height:34px"></div>':''}</div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" id="aiForget" ${a.keys[pv]?'':'disabled'}>Удалить ключ</button><span class="sp" style="flex:1"></span><button class="btn pri" id="aiUse" ${a.keys[pv]?'':'disabled'}>Использовать</button></div>
+   <p class="faint" style="font-size:12px">Ключ хранится только на этом компьютере, в папке данных программы, и никуда не передаётся, кроме самого сервиса.</p></div></div>`);
+  $('#aiSite').onclick=()=>aiOpen(P.keys_url);
+  const res=(ok,msg)=>{const b=$('#aiRes');b.style.display='block';b.innerHTML=(ok?'✓ ':'✗ ')+esc(msg);b.style.color=ok?'var(--good)':'var(--bad)'};
+  const loadModels=async()=>{const box=$('#aiModels');if(!box)return;const m=await api('/api/app/ai/models?p='+pv);
+    if(m.error){box.innerHTML=`<div class="faint">Список моделей не загрузился: ${esc(m.error)}</div>`;return}
+    const cur=a.provider===pv&&a.model||P.model;
+    box.innerHTML=`<label class="muted" style="font-size:13px">Модель</label><select class="inp" id="aiM">${m.models.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${x.note?'★ '+esc(x.note):esc(x.name)}${x.per1000!=null?` · ≈${x.per1000} $ за 1000 документов`:''}${x.image?'':' · без фото'}</option>`).join('')}</select><div class="faint" style="font-size:12px;margin-top:4px">★ – проверенные варианты. Цена – грубая оценка: документ около 15 тыс. токенов вместе с правилами.</div>`};
+  if(a.keys[pv])loadModels();
+  $('#aiSave').onclick=async()=>{const k=$('#aiKey').value.trim();if(!k){res(false,'Вставьте ключ');return}
+    const s=await api('/api/app/ai/key',{p:pv,key:k});if(s.error||s.ok===false){res(false,s.error||'не сохранилось');return}
+    $('#aiKey').value='';res(true,'Ключ сохранён, проверяю…');const t=await api('/api/app/ai/test',{p:pv,model:($('#aiM')||{}).value||P.model});
+    res(t.ok,t.ok?'Работает: '+t.note:t.note||t.error);$('#aiUse').disabled=false;$('#aiForget').disabled=false;loadModels()};
+  $('#aiForget').onclick=()=>api('/api/app/ai/forget',{p:pv}).then(()=>{toast('Ключ удалён');if(a.provider===pv)api('/api/app/ai/use',{p:'ollama'}).then(()=>aiLoad());aiCloud(pv)});
+  $('#aiUse').onclick=async()=>{const m=($('#aiM')||{}).value||P.model;const t=await api('/api/app/ai/test',{p:pv,model:m});
+    if(!t.ok){res(false,t.note||t.error);return}
+    const u=await api('/api/app/ai/use',{p:pv,model:m,vision:m});if(u.error||u.ok===false){res(false,u.error);return}
+    await aiLoad();closeModal();toast('Готово: файлы теперь разбирает '+g.t+' · '+m);if(S.view==='settings')render()};
+}
+
+/* ---------- руководство «Как это работает»: пошаговый показ, куда нажать и зачем ---------- */
+const TOUR=[
+ {t:'Добро пожаловать',x:'Архивариус разбирает документы и фото на Google Диске: даёт каждому файлу понятное имя и кладёт в нужную папку. Предлагает ИИ, решаете вы.',w:'Ничего не удаляется насовсем: всё, что убрано, лежит в карантине, а любой перенос можно отменить в «Журнале».'},
+ {go:'overview',q:'[data-go="overview"]',t:'Обзор',x:'Сколько файлов разобрано, сколько ждёт, что сделано за последние дни.',w:'Начинайте отсюда: видно, где больше всего работы.'},
+ {go:'review',q:'[data-go="review"]',t:'Разбор',x:'Список файлов с предложением ИИ: новое имя (зелёным) и папка. Вкладки ниже делят файлы по уверенности: «Уверенные» можно принимать пачкой, «Проверить» – по одному.',w:'Кольцо справа – уверенность после проверки кодом: год, направление, папка, ваши прошлые правки.'},
+ {go:'review',q:'#list .row .ract',t:'Действия с файлом',x:'«Принять» – перенести и переименовать как предложено. «Изменить» – поправить имя или папку. «Позже» – отложить. «Удалить» – убрать в карантин. «⋯» – остальное.',w:'Клавиши: Enter – принять, E – изменить, S – позже, Q – удалить, J/K – следующий/предыдущий.'},
+ {go:'review',q:'#list .row .rm',t:'Подробности',x:'Нажмите на файл – справа откроется карточка: текст или картинка, почему такая оценка, варианты разных моделей и подсказка папки.',w:'Если вы поправили имя или папку, программа запомнит это и в следующий раз предложит так же (раздел «Уроки ИИ»).'},
+ {go:'photos',q:'[data-go="photos"]',t:'Фото',x:'Снимки собраны в группы по времени съёмки: один час – одно событие. «Принять группу» – вся группа в одну папку, «Удалить группу» – вся в карантин. Наведите на снимок – появится корзина.',w:'Имя фото – дата и что изображено: 2025-10-15_Установка-Креста.jpg.'},
+ {go:'dupes',q:'[data-go="dupes"]',t:'Повторы',x:'Одинаковые и очень похожие файлы. В каждой группе отметьте, какой оставить; остальные – в карантин.',w:'Так архив не разрастается копиями.'},
+ {go:'inbox',q:'[data-go="inbox"]',t:'Загрузки',x:'Перетащите сюда файлы или выберите любую папку (флешку, старый архив) – ИИ предложит имя и место каждому файлу.',w:'Удобно для новых документов: не нужно самому думать, куда их положить.'},
+ {go:'journal',q:'[data-go="journal"]',t:'Журнал и откат',x:'Все действия с файлами: что, откуда и куда. Любое можно отменить, в том числе удаление.',w:'Это страховка: ошибиться не страшно.'},
+ {go:'shortcuts',q:'[data-go="shortcuts"]',t:'Ярлыки Вх/Исх',x:'Входящие и исходящие письма получают ярлык в «Входящие/ГГГГ» или «Исходящие/ГГГГ». Сам файл лежит в папке своего дела.',w:'Журнал писем по годам без копий файлов.'},
+ {go:'lessons',q:'[data-go="lessons"]',t:'Уроки ИИ',x:'Правила, которые программа вывела из ваших правок: «такие файлы вы обычно кладёте сюда». Любое можно выключить.',w:'ИИ учится на ваших решениях, а не только на общих правилах.'},
+ {go:'rules',q:'[data-go="rules"]',t:'Правила для ИИ',x:'Текст инструкции, по которой ИИ называет и раскладывает файлы. Можно править; прежние редакции хранятся в истории.',w:'Хотите другой порядок – меняйте правило один раз, а не каждый файл.'},
+ {go:'settings',q:'#setAI',t:'Подключение ИИ',x:'Здесь выбирается, кто разбирает файлы: ИИ на этом компьютере (бесплатно, нужна мощная видеокарта) или облачный по ключу API (Google Gemini – бесплатно, OpenRouter – копейки).',w:'Кнопка «Настроить ИИ» проведёт по шагам и проверит подключение.'},
+ {q:'[data-a="palette"]',t:'Поиск и команды',x:'Ctrl+K – найти файл по имени или открыть любой раздел.',w:'Это руководство всегда можно открыть снова: «Настройки → Как это работает».'}];
+let TI=-1;
+function tour(i=0){TI=i;closeModal().then(()=>tourStep())}
+function tourEnd(){TI=-1;['tourHi','tourTip'].forEach(id=>{const e=document.getElementById(id);e&&e.remove()});removeEventListener('keydown',tourKey,true);removeEventListener('resize',tourPlace)}
+function tourKey(e){if(TI<0)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();tourEnd()}else if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();e.stopPropagation();tourNext(1)}else if(e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();tourNext(-1)}}
+function tourNext(d){const n=TI+d;if(n<0)return;if(n>=TOUR.length){tourEnd();toast('Руководство пройдено. Открыть снова – «Настройки → Как это работает».');return}TI=n;tourStep()}
+function tourStep(){
+  const st=TOUR[TI];
+  if(st.go&&S.view!==st.go.split('/')[0])go(st.go);
+  addEventListener('keydown',tourKey,true);addEventListener('resize',tourPlace);
+  setTimeout(()=>{
+    let tip=document.getElementById('tourTip');if(!tip){tip=document.createElement('div');tip.id='tourTip';tip.setAttribute('role','dialog');document.body.appendChild(tip)}
+    tip.innerHTML=`<h3>${esc(st.t)}</h3><p>${esc(st.x)}</p>${st.w?`<p class="why"><b>Зачем:</b> ${esc(st.w)}</p>`:''}
+     <div class="tf"><span class="n">${TI+1} из ${TOUR.length}</span><button class="btn sm ghost" id="tSkip">Закончить</button>${TI?'<button class="btn sm" id="tBack">Назад</button>':''}<button class="btn sm pri" id="tNext">${TI===TOUR.length-1?'Готово':'Далее'}</button></div>`;
+    tip.querySelector('#tSkip').onclick=tourEnd;tip.querySelector('#tNext').onclick=()=>tourNext(1);const b=tip.querySelector('#tBack');if(b)b.onclick=()=>tourNext(-1);
+    tourPlace();tip.querySelector('#tNext').focus()},st.go?320:30);
+}
+function tourPlace(){
+  if(TI<0)return;const st=TOUR[TI];const tip=document.getElementById('tourTip');if(!tip)return;
+  let el=st.q&&[...document.querySelectorAll(st.q)].find(e=>e.offsetParent!==null&&e.getBoundingClientRect().width>0);
+  let hi=document.getElementById('tourHi');
+  if(!el){hi&&hi.remove();tip.style.left='50%';tip.style.top='50%';tip.style.transform='translate(-50%,-50%)';
+    if(!document.getElementById('tourDim')){}return}
+  el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect();
+  if(!hi){hi=document.createElement('div');hi.id='tourHi';document.body.appendChild(hi)}
+  Object.assign(hi.style,{left:r.left-4+'px',top:r.top-4+'px',width:r.width+8+'px',height:r.height+8+'px'});
+  tip.style.transform='';const tw=tip.offsetWidth,th=tip.offsetHeight,W=innerWidth,H=innerHeight;
+  let x=r.right+14,y=r.top;if(x+tw>W-8){x=Math.max(8,Math.min(W-tw-8,r.left));y=r.bottom+14;if(y+th>H-8)y=Math.max(8,r.top-th-14)}
+  tip.style.left=x+'px';tip.style.top=Math.max(8,Math.min(H-th-8,y))+'px';
 }
 
 /* ---------- палитра команд (Ctrl+K) ---------- */
@@ -1301,7 +1461,7 @@ function palette(){
   openModal(`<div class="dlg pal"><input class="inp" id="pq" placeholder="Команда, раздел или имя файла…" autocomplete="off"><div class="res" id="pr"></div></div>`);
   const cmds=[...Object.entries(VIEWS).map(([v,t])=>({t:'Открыть: '+t,k:'раздел',run:()=>go(v)})),...LANES.map(l=>({t:'Разбор: '+l.t,k:'вкладка',run:()=>go('review/'+l.id)})),
    {t:'Загрузить файлы',k:'действие',run:()=>$('#filepick').click()},{t:MV().sure,k:'действие',run:moveSure},
-   {t:'Сменить тему',k:'вид',run:toggleTheme},{t:'Отменить последнее',k:'Z',run:()=>undo()},{t:'Горячие клавиши',k:'?',run:help},{t:'Галерея стилей',k:'вид',run:()=>open('/app/styles','_blank')}];
+   {t:'Как это работает – руководство',k:'помощь',run:()=>tour(0)},{t:'Настроить ИИ',k:'действие',run:()=>aiWizard()},{t:'Сменить тему',k:'вид',run:toggleTheme},{t:'Отменить последнее',k:'Z',run:()=>undo()},{t:'Горячие клавиши',k:'?',run:help},{t:'Галерея стилей',k:'вид',run:()=>open('/app/styles','_blank')}];
   let sel=0,res=[];
   const draw=()=>{const q=$('#pq').value.toLowerCase().trim();
     res=cmds.filter(c=>!q||c.t.toLowerCase().includes(q));
@@ -1364,7 +1524,10 @@ document.addEventListener('click',async e=>{
   const a=e.target.closest('[data-a]');if(!a)return;
   const A=a.dataset.a;const row=a.closest('[data-k]');const it=row&&S.byKey.get(row.dataset.k);
   const run={
-   palette,help,moreSheet,closeModal,theme:toggleTheme,moveSure,
+   palette,help,moreSheet,closeModal,theme:toggleTheme,moveSure,tour:()=>tour(0),aiWizard:()=>aiWizard(),
+   aiBack:()=>aiWizard(1),aiRecheck:()=>aiLoad(true).then(()=>aiLocal()),aiGetOllama:()=>aiOpen('https://ollama.com/download/windows'),
+   aiPullGo:()=>{const l=$('#aiLm').value,v=$('#aiLv').value;const have=(S.ai.ollama.models||[]);const q=[l,v].filter((m,i,arr)=>arr.indexOf(m)===i&&!have.includes(m));if(!q.length){toast('Эти модели уже скачаны');return}S._aiQueue=q.slice(1);api('/api/app/ai/pull',{model:q[0]}).then(()=>setTimeout(aiPullWatch,600))},
+   aiUseLocal:()=>{const l=$('#aiLm').value,v=$('#aiLv').value;const have=(S.ai.ollama.models||[]);if(!have.includes(l)||!have.includes(v)){toast('Сначала скачайте модель: «Скачать выбранные модели»','warn');return}api('/api/app/ai/use',{p:'ollama',model:l,vision:v}).then(u=>{if(u.error||u.ok===false){toast(u.error||'не сохранилось','warn');return}aiLoad().then(()=>{closeModal();toast('Готово: ИИ работает на этом компьютере · '+l);if(S.view==='settings')render()})})},
    pick:()=>$('#filepick').click(),
    closePeek:()=>closePeek(),
    open:()=>{if(it){if(S.sel.size){toggleSel(it.key);return}openPeek(it.key)}},
@@ -1387,8 +1550,12 @@ document.addEventListener('click',async e=>{
    simSame:()=>{const x=S.byKey.get(a.dataset.k),me=S.byKey.get(S.peek);if(!x||!me)return;x._folder=prop(me).folder;x._edited=true;decide([x.key],'move')},
    simAll:()=>{const me=S.byKey.get(S.peek);if(!me)return;const f=prop(me).folder;const ks=(S._sim||[]).filter(k=>S.byKey.has(k)&&!S.byKey.get(k)._done);
      confirmDlg(`${MV().verb} ${plural(ks.length,'похожий файл','похожих файла','похожих файлов')} в ту же папку?`,`<p class="muted" style="margin-top:0">Папка: <b>${esc(f)}</b>. Имена – как предложено для каждого файла.</p><div class="prev" style="max-height:200px">${ks.map(k=>esc(prop(S.byKey.get(k)).name)).join('\n')}</div>`,`${MV().verb} ${ks.length}`,()=>{ks.forEach(k=>{const x=S.byKey.get(k);x._folder=f;x._edited=true});decide(ks,'move')})},
+   del:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&decide([x.key],'quarantine')},
+   pgDel:()=>{const gid=a.closest('[data-g]').dataset.g;const gr=S.groups.find(x=>x.id===gid);if(!gr)return;
+     const ks=gr.members.map(m=>m.key).filter(k=>S.byKey.has(k)&&!S.byKey.get(k)._done);
+     confirmDlg(`Удалить ${plural(ks.length,'фото','фото','фото')} этой группы?`,`<p class="muted" style="margin-top:0">${EX()?'Снимки переедут в папку «_Карантин_Архивариус» на своём диске.':'Решение запишется; в карантин снимки переедут после «Перенести сейчас».'} Насовсем ничего не удаляется: вернуть можно из журнала.</p>`,'Удалить',()=>decide(ks,'quarantine').then(()=>render()),true)},
    bAccept:()=>decide([...S.sel],'move'),bDefer:()=>decide([...S.sel],'defer'),bFolder:()=>folderForMany([...S.sel]),bName:()=>decide([...S.sel],'rename'),
-   bQuar:()=>confirmDlg(`В карантин ${plural(S.sel.size,'файл','файла','файлов')}?`,`<p class="muted">${EX()?'Файлы переедут в папку «_Карантин_Архивариус» на своём диске.':'Решение запишется; в «_Карантин_Архивариус» файлы переедут после «Перенести сейчас».'} Ничего не удаляется, всё отменяется из журнала.</p>`,'В карантин',()=>decide([...S.sel],'quarantine'),true),
+   bQuar:()=>confirmDlg(`Удалить ${plural(S.sel.size,'файл','файла','файлов')}?`,`<p class="muted">${EX()?'Файлы переедут в папку «_Карантин_Архивариус» на своём диске.':'Решение запишется; в «_Карантин_Архивариус» файлы переедут после «Перенести сейчас».'} Насовсем ничего не удаляется: вернуть можно из журнала.</p>`,'Удалить',()=>decide([...S.sel],'quarantine'),true),
    bClear:()=>{S.sel.clear();markRows();renderBulk()},
    eSave:()=>S._modalSave&&S._modalSave(),eRename:()=>S._modalRename&&S._modalRename(),
    pgAlign:()=>{const gid=a.closest('[data-g]').dataset.g;const gr=S.groups.find(x=>x.id===gid);if(!gr)return;
@@ -1406,9 +1573,9 @@ document.addEventListener('click',async e=>{
    dupeKeep:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(gr){gr._keep=a.dataset.k;gr._manual=true;render()}},
    dupeView:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);const f=gr&&gr.files.find(x=>x.key===a.closest('[data-k]').dataset.k);f&&dupeView(f)},
    dupeOne:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(!gr)return;const ks=dupeLeft(gr).map(f=>f.key).filter(k=>k!==gr._keep);
-     confirmDlg(`В карантин ${plural(ks.length,'файл','файла','файлов')}?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}, ничего не удаляется.</p>`,'В карантин',()=>dupeQuar(ks))},
+     confirmDlg(`Удалить ${plural(ks.length,'файл','файла','файлов')}?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}, насовсем ничего не удаляется.</p>`,'Удалить',()=>dupeQuar(ks))},
    dupeAll:()=>{const gs=dupeGroups();const ks=gs.flatMap(g=>dupeLeft(g).map(f=>f.key).filter(k=>k!==g._keep));
-     confirmDlg(`В карантин ${plural(ks.length,'файл','файла','файлов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">В каждой группе остаётся отмеченный файл (правило «${esc(DRULES[S.dupeRule])}» или ваш выбор). Ничего не удаляется, всё отменяется из журнала.</p>`,'В карантин',()=>dupeQuar(ks),true)},
+     confirmDlg(`Удалить ${plural(ks.length,'файл','файла','файлов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">В каждой группе остаётся отмеченный файл (правило «${esc(DRULES[S.dupeRule])}» или ваш выбор). Насовсем ничего не удаляется: вернуть можно из журнала.</p>`,'Удалить',()=>dupeQuar(ks),true)},
    analyze:async()=>{a.disabled=true;a.textContent='Запускаю…';const r=await api('/api/app/inbox/analyze',{batch:a.dataset.b});if(r.error)toast('Не запустилось: '+r.error,'bad');S.inbox=null;loadInbox()},
    fsPick:()=>fsPick(a.dataset.t),
    fsGo:()=>api('/api/app/fs?path='+encodeURIComponent(a.dataset.p||'')).then(d=>closeModal().then(()=>fsPickDraw(d))),
@@ -1422,7 +1589,7 @@ document.addEventListener('click',async e=>{
    ruleRestore:()=>{const hid=($('#ruleHist')||{}).value;if(!hid){toast('Выберите версию в истории');return}
      confirmDlg('Вернуть эту версию правил?','<p class="muted">Текущий текст тоже сохранится в истории.</p>','Вернуть',async()=>{const r=await api('/api/app/prompts/restore',{id:a.dataset.id,hist:hid});if(r.error){toast(r.error,'bad');return}toast('Версия возвращена');S.rules=null;S.preview=null;render()})},
    checkUpdate:()=>{S.version=null;checkVersion(true);toast('Проверяю обновления…')},
-   installUpdate:()=>confirmDlg('Скачать и установить новую версию?','<p class="muted">Установщик скачается с GitHub и запустится; программа перезапустится. Данные и настройки сохранятся.</p>','Установить',async()=>{const r=await api('/api/app/update/install',{});toast(r.ok?'Установщик запущен':'Не получилось: '+(r.note||''),r.ok?'':'bad')}),
+   installUpdate:()=>confirmDlg('Скачать и установить новую версию?','<p class="muted">Установщик скачается с GitHub и запустится, программа закроется на время установки и откроется заново. Данные и настройки сохранятся.</p>','Установить',async()=>{const r=await api('/api/app/update/install',{});if(!r.ok){toast('Не получилось: '+(r.note||r.error||''),'bad');return}updWatch()}),
    pvAccept:()=>pvDecide(row,'move'),pvUndo:()=>pvDecide(row,'undo'),pvQuar:()=>pvDecide(row,'quarantine'),
    pvStop:async()=>{await api('/api/private/stop',{job:a.dataset.job});toast('Разбор остановится после текущего файла');loadInbox()},
    pvResume:async()=>{const r=await api('/api/private/resume',{job:a.dataset.job});if(r.error)toast('Не продолжилось: '+r.error,'bad');loadInbox()},
@@ -1461,7 +1628,7 @@ async function dupeQuar(ks){ // повторы есть не только в р�
   const arr=Array.isArray(r)?r:[];const ok=arr.filter(x=>x&&x.key&&!(x.exec&&x.exec.ok===false));
   ok.forEach(x=>{S.dupeGone.add(x.key);const it=S.byKey.get(x.key);if(it)it._done='quarantine'});
   const bad=ks.length-ok.length;S.stats=null;S.journal=null;S.pend=null;S.undo.push(ok.map(x=>x.key));
-  toast(r&&r.error?'Не получилось: '+r.error:`${exec?'В карантин':'Решение «в карантин» записано'}: ${ok.length}`+(bad?`, не вышло: ${bad}${arr.find(x=>x.exec&&x.exec.ok===false)?' ('+arr.find(x=>x.exec&&x.exec.ok===false).exec.note+')':''}`:''),bad||(r&&r.error)?'warn':'',ok.length?()=>{undo(ok.map(x=>x.key)).then(()=>{ok.forEach(x=>S.dupeGone.delete(x.key));render()})}:null);
+  toast(r&&r.error?'Не получилось: '+r.error:`${exec?'Удалено в карантин':'Решение «удалить» записано'}: ${ok.length}`+(bad?`, не вышло: ${bad}${arr.find(x=>x.exec&&x.exec.ok===false)?' ('+arr.find(x=>x.exec&&x.exec.ok===false).exec.note+')':''}`:''),bad||(r&&r.error)?'warn':'',ok.length?()=>{undo(ok.map(x=>x.key)).then(()=>{ok.forEach(x=>S.dupeGone.delete(x.key));render()})}:null);
   render();
 }
 async function pvDecide(row,decision,v){

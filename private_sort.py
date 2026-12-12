@@ -14,6 +14,21 @@ decisions.jsonl, unpacked/ (распакованное). Журнал дейст
 """
 import ctypes, datetime, json, os, re, shutil, subprocess, sys, threading, time, unicodedata
 
+def _local_models():
+    """Модели Ollama, выбранные в «Настроить ИИ» (для ИИ на компьютере)."""
+    try:
+        from config import DATA as _D
+        s = json.load(open(os.path.join(_D, "app_settings.json"), encoding="utf-8"))
+        if (s.get("ai_provider") or "ollama") == "ollama":
+            if s.get("ai_model"):
+                os.environ.setdefault("LLM_MODEL", s["ai_model"])
+            if s.get("ai_vision_model"):
+                os.environ.setdefault("VLM_MODEL", s["ai_vision_model"])
+    except Exception:
+        pass
+
+
+_local_models()
 os.environ.setdefault("LLM_MODEL", "gemma4:26b-a4b")
 os.environ.setdefault("NUM_CTX", "49152")
 os.environ.setdefault("FULL_TREE", "1")
@@ -346,7 +361,8 @@ class Brain:
         if a.get("new_folder") and a["new_folder"] not in self.proposed:
             self.proposed.append(a["new_folder"])
         nm = a.get("new_name") or ""
-        nm = re.sub(r"_\(([^)]+)\)(?=\.|_|$)", lambda m: "_" + m.group(1)[:1].upper() + m.group(1)[1:], nm)  # «Фото_(уборка)» -> «Фото_Уборка»
+        nm = re.sub(r"_\(([^)]+)\)(?=\.|_|$)", lambda m: "_" + m.group(1)[:1].upper() + m.group(1)[1:], nm)  # «_(уборка)» -> «_Уборка»
+        nm = re.sub(r"(^|_)Фото_", r"\1", nm)  # слово «Фото» в имени не пишется (владелец 12.12)
         return {"name": names_tidy.tidy(nm), "folder": folder, "new": bool(a.get("new_folder")),
                 "pct": int(a.get("confidence_pct") or 0), "why": (a.get("seen", "") + " " + a.get("reasoning", "")).strip(),
                 "description": a.get("seen", ""), "type": a.get("doc_type", ""), "alt": "", "belongs": a.get("belongs_to", ""),

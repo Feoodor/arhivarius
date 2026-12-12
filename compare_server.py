@@ -15,7 +15,7 @@ import urllib.parse
 import step8_decide as S8
 import private_api  # вкладка «Частный разбор», живой список папок
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from common import DATA, MOUNT, load_index
+from common import DATA, MOUNT, load_index, remap_folder
 from step9_plan import bulk_days, clean_name
 
 PORT = int(os.environ.get("ARH_PORT", 8766))  # песочница: ARH_PORT=8767
@@ -238,7 +238,7 @@ PCT = {"high": 85, "medium": 55, "low": 25}
 
 def variant(d, r, bulk, k):
     f = d.get("final") or {}
-    tf = (f.get("target_folder") or f.get("new_folder") or "").strip().strip("/")
+    tf = remap_folder((f.get("target_folder") or f.get("new_folder") or "").strip().strip("/"))
     exact = isinstance(f.get("confidence_pct"), int)
     v = {"name": clean_name(d.get("new_name") or "", r, bulk), "folder": tf,
          "new": bool(f.get("new_folder")) and not f.get("target_folder"),
@@ -367,9 +367,9 @@ def build_items():
 
 # ---------- вкладка «⑦ Фото»: картинки, разобранные step13_images.py (decide_images.jsonl) ----------
 def photo_variant(d, r, k, adj=None):
-    """adj – поправка photo_days.adjust (согласование по дню съёмки, имя ГГГГ-ММ-ДД_Фото_…); исходное предложение модели – в orig."""
+    """adj – поправка photo_days.adjust (согласование по дню съёмки, имя ГГГГ-ММ-ДД_Что-Происходит); исходное предложение модели – в orig."""
     tf0 = (d.get("target_folder") or d.get("new_folder") or "").strip().strip("/")
-    tf = adj["folder"] if adj else tf0
+    tf = remap_folder(adj["folder"] if adj else tf0)
     pc = adj["pct"] if adj else d.get("confidence_pct")
     belongs = d.get("belongs_to") or ""
     if adj and tf != S8.trim(tf0):  # папка сменилась – проект по пути
@@ -945,8 +945,13 @@ class H(BaseHTTPRequestHandler):
                 self._send(open(os.path.join(HERE, "desk_page.html"), encoding="utf-8").read(), "text/html")
             elif p == "/private":
                 self._send(open(os.path.join(HERE, "private_page.html"), encoding="utf-8").read(), "text/html")
-            else:
+            elif p in ("/old", "/table"):  # прежняя таблица «Одобрение переносов»
                 self._send(open(os.path.join(HERE, "compare_page.html"), encoding="utf-8").read(), "text/html")
+            else:  # главная – новый интерфейс (12.12: владелец открывал / и видел старую таблицу без исправлений)
+                self.send_response(302)
+                self.send_header("Location", "/app" + ("?" + u.query if u.query else ""))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
         except Exception as e:
             self._send(json.dumps({"error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False), code=500)
 

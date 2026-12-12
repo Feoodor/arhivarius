@@ -178,6 +178,9 @@ def unload_mine(model):
 def wait_free(model):
     """Ждать, пока Ollama не занята другими. Свою модель на время ожидания выгружаем, чужую не трогаем."""
     said = ""
+    import ai_provider as AP
+    if AP.provider() != "ollama":  # облачный ИИ – видеокарта не нужна
+        return
     while True:
         why = busy_reason(model)
         if not why:
@@ -195,6 +198,9 @@ def wait_free(model):
 
 
 def call(model, system, user, img_b64):
+    import ai_provider as AP
+    if AP.provider() != "ollama":  # облачный ИИ по ключу API («Настройки → Настроить ИИ»)
+        return AP.chat_json(system, user, SCHEMA, img_b64=img_b64, max_tokens=1200)
     last = None
     # qwen3-vl – «думающая» модель: think=false она игнорирует и тратит лимит на рассуждение (пустой ответ),
     # поэтому думать разрешаем и даём запас токенов; gemma отвечает сразу

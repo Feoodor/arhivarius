@@ -20,6 +20,33 @@ NOTE = "_О папке.txt"  # заметка о назначении папки
 SHORTCUT = "application/vnd.google-apps.shortcut"
 MD5_RE = re.compile(rb"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 
+_REN = {"t": None, "map": []}
+
+
+def remap_folder(folder):
+    """Папка после перестройки: DATA/folder_renames.json {«Диск/прежний путь»: «Диск/новый путь»}.
+    Старые предложения модели и решения указывают на прежние папки – переносим туда, где раздел теперь.
+    Путь без названия диска (так модель пишет папки отдела) сопоставляется с первым диском из ROOTS."""
+    p = os.path.join(DATA, "folder_renames.json")
+    try:
+        t = os.path.getmtime(p)
+    except OSError:
+        return folder
+    if _REN["t"] != t:
+        import json
+        m = json.load(open(p, encoding="utf-8"))
+        _REN.update(t=t, map=sorted(m.items(), key=lambda kv: -len(kv[0])))
+    f = (folder or "").strip().strip("/")
+    main = next(iter(ROOTS.values()), "") + "/"
+    for old, new in _REN["map"]:
+        if f == old or f.startswith(old + "/"):
+            return new + f[len(old):]
+        if old.startswith(main) and new.startswith(main):
+            o, n = old[len(main):], new[len(main):]
+            if f == o or f.startswith(o + "/"):
+                return n + f[len(o):]
+    return folder
+
 
 def open_drivefs():
     """Копия metadata_sqlite_db того аккаунта, где есть все корни."""
@@ -90,6 +117,56 @@ def walk_files():
                     "md5": md5,
                     "local": os.path.join(MOUNT, rname, *path.strip("/").split("/"), title) if path else os.path.join(MOUNT, rname, title),
                 }
+
+
+_DF = {"t": 0, "data": {}}
+
+
+def drive_folders(root_name, ttl=600):
+    """Папки диска по DriveFS (без обхода Диска): {путь от корня: (файлов всего, прямых)}; кэш на ttl секунд.
+    Карантин и исключённые ветки не входят. При ошибке – пустой словарь."""
+    import time
+    if time.time() - _DF["t"] < ttl and root_name in _DF["data"]:
+        return _DF["data"][root_name]
+    try:
+        c, _ = open_drivefs()
+    except BaseException:
+        return {}
+    items, children = {}, {}
+    for sid, gid, title, mime, folder, trashed, tomb in c.execute(
+            "select stable_id,id,local_title,mime_type,is_folder,trashed,is_tombstone from items"):
+        items[sid] = (_s(gid), _s(title), _s(mime), folder, trashed or tomb)
+    for ch, par in c.execute("select item_stable_id,parent_stable_id from stable_parents"):
+        children.setdefault(par, []).append(ch)
+    out = {}
+    for rid, rname in ROOTS.items():
+        root = next((s for s, v in items.items() if v[0] == rid), None)
+        if root is None:
+            continue
+        excl = {p for r, p in EXCLUDE if r == rname}
+        res = {}
+
+        def walk(sid, path):
+            direct = total = 0
+            for ch in children.get(sid, []):
+                v = items.get(ch)
+                if not v or v[4]:
+                    continue
+                if v[3]:
+                    p = f"{path}/{v[1]}"
+                    if v[1] == QUARANTINE or p in excl:
+                        continue
+                    total += walk(ch, p)
+                elif v[2] != SHORTCUT and v[1] != NOTE:
+                    direct += 1
+            total += direct
+            if path:
+                res[path.lstrip("/")] = (total, direct)
+            return total
+        walk(root, "")
+        out[rname] = res
+    _DF.update(t=time.time(), data=out)
+    return out.get(root_name, {})
 
 
 def load_index():
