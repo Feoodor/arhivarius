@@ -46,7 +46,8 @@ def status(repo, force=False):
         try:
             c = {"repo": repo, "t": time.time(), "latest": _fetch(repo)}
         except Exception as e:
-            c = {"repo": repo, "t": time.time(), "latest": None, "error": f"{type(e).__name__}: {e}"[:200]}
+            # после ошибки (нет сети, лимит GitHub) – повторить через 30 минут, а не через 6 часов
+            c = {"repo": repo, "t": time.time() - 6 * 3600 + 1800, "latest": None, "error": f"{type(e).__name__}: {e}"[:200]}
         try:
             os.makedirs(os.path.dirname(CACHE), exist_ok=True)
             json.dump(c, open(CACHE, "w", encoding="utf-8"), ensure_ascii=False)

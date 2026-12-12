@@ -28,7 +28,7 @@ jobs:
         run: Compress-Archive -Path dist/Arhivarius/* -DestinationPath "dist/Arhivarius-$env:VER-portable.zip"
       - name: Установщик
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DVer=$env:VER" packaging\installer.iss'
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVer=$env:VER" packaging\installer.iss'
       - uses: softprops/action-gh-release@v2
         with:
           files: |

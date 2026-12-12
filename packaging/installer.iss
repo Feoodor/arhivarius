@@ -1,18 +1,18 @@
 ; Inno Setup: установщик «Архивариуса» для Windows (без прав администратора, в профиль пользователя).
-; Сборка: iscc /DVer=2.1.0 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
-#ifndef Ver
-  #define Ver "2.1.0"
+; Сборка: iscc /DAppVer=2.1.0 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
+#ifndef AppVer
+  #define AppVer "2.1.0"
 #endif
 [Setup]
 AppId={{6B0C7E2A-3F1D-4B8E-9A51-9C2D41E7B605}
 AppName=Архивариус
-AppVersion={#Ver}
+AppVersion={#AppVer}
 AppPublisher=Архивариус
 DefaultDirName={localappdata}\Programs\Arhivarius
 DefaultGroupName=Архивариус
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=Arhivarius-{#Ver}-setup
+OutputBaseFilename=Arhivarius-{#AppVer}-setup
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
