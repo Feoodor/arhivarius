@@ -71,7 +71,7 @@ def learn(items, decisions):
     pos, V = st["pos"], st["v"]
     moves = [(k, d) for k, d in decisions.items() if d.get("decision") == "move" and d.get("to") and k in pos
              and d.get("choice") not in ("fix_name", "fix_ext") and "разобрать" not in d["to"].lower()]  # только переименование – не решение о папке
-    und = [i for i in items if i["key"] not in decisions or decisions[i["key"]].get("decision") in ("undo", "defer")]
+    und = [i for i in items if i["key"] not in decisions or decisions[i["key"]].get("decision") in ("undo", "defer", "rename")]
     out = {}
     names = {i["key"]: i["name"] for i in items}
     if moves:

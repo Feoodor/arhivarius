@@ -4,7 +4,11 @@
 куда перенесена папка. Повторяющиеся правки (≥ MIN раз) становятся правилами:
   * replace  – безопасная замена в имени (тип А → тип Б в папках вида …);
   * cap      – потолок уверенности, когда модель кладёт файл в папку, которую вы обычно меняете;
+               одно правило на исходную папку: все ваши переносы из неё вместе («в А – 12, в Б – 6»);
+               если почти всё уходит в одно место (≥ 60 %) – это ещё и подсказка папки (redirect);
+               единичные переносы (меньше MIN) в правило не входят;
   * hint     – подсказка в промпт модели (prompt_block) – «вы обычно делаете так».
+У каждого правила два текста: msg – для вас в интерфейсе, ai – для модели (prompt_block).
 Правила видны и выключаются в интерфейсе («Уроки ИИ»), включённые применяет quality.check() и добавляют в промпт.
 
   python lessons.py          – пересчитать и показать правила
@@ -16,6 +20,22 @@ from common import DATA
 OUT = os.path.join(DATA, "learned_rules.json")
 MIN = int(os.environ.get("LESSON_MIN", 2))
 MARK = re.compile(r"(?:^|_)(Исх|Вх)(?:-\d+)?(?=_)")
+JUNK = re.compile(r"(^|/)(Удалить|_Карантин_Архивариус|Мусор)(/|$)", re.I)
+
+
+def times(n):
+    """«2 раза», «5 раз», «21 раз»."""
+    return "%d раз%s" % (n, "а" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "")
+
+
+def _uniq(xs, k=3):
+    out = []
+    for x in xs:
+        if x and x not in out:
+            out.append(x)
+        if len(out) >= k:
+            break
+    return out
 
 
 def _rows(p):
@@ -71,12 +91,12 @@ def mine():
         if ta and tb and ta != tb:
             k = (ta, tb, _area(nf))
             type_sw[k] += 1
-            samples[("type",) + k].append(nn)
+            samples[("type",) + k].append("%s → %s" % (mn, nn) if mn else nn)
         ma, mb = _mark(mn), _mark(nn)
         if ma != mb:
             k = (ma or "—", mb or "—", nf.split("/")[0] if nf else "")
             mark_sw[k] += 1
-            samples[("mark",) + k].append(nn)
+            samples[("mark",) + k].append("%s → %s" % (mn, nn) if mn else nn)
         if mf and nf and _area(mf) != _area(nf):
             k = (_area(mf), _area(nf))
             folder_sw[k] += 1
@@ -88,19 +108,47 @@ def mine():
         rules.append(r)
 
     if prochee:
-        add("no-prochee", kind="hint", count=len(prochee), msg="Слово «Прочее» в имени не пишется", examples=prochee[:3])
+        add("no-prochee", kind="hint", count=len(prochee), msg="Слово «Прочее» в имени не пишется", examples=_uniq(prochee),
+            ai="Слово «Прочее» в имя не пиши: если тип не подходит, часть «Тип» пропускается.")
     for (ta, tb, area), c in type_sw.items():
         if c >= MIN:
-            add(f"type:{ta}>{tb}:{area}", kind="replace", count=c, msg=f"В папках «{area}» вы меняете тип {ta} → {tb}",
-                when_area=area, replace=[f"(^|_){re.escape(ta)}_", rf"\g<1>{tb}_"], examples=samples[("type", ta, tb, area)][:3])
+            add(f"type:{ta}>{tb}:{area}", kind="replace", count=c, msg=f"В папках «{area}» вы меняете тип {ta} → {tb} ({times(c)})",
+                when_area=area, replace=[f"(^|_){re.escape(ta)}_", rf"\g<1>{tb}_"], examples=_uniq(samples[("type", ta, tb, area)]),
+                ai=f"В папках «{area}» тип «{ta}» владелец исправляет на «{tb}».")
     for (ma, mb, drive), c in mark_sw.items():
         if c >= MIN:
+            what = {"—": "без метки"}.get
             add(f"mark:{ma}>{mb}:{drive}", kind="hint", count=c,
-                msg=f"На диске «{drive or 'отдела'}» вы меняете метку {ma} → {mb}", examples=samples[("mark", ma, mb, drive)][:3])
+                msg=f"На диске «{drive or 'отдела'}» вы меняете метку {what(ma, ma)} → {what(mb, mb)} ({times(c)})",
+                examples=_uniq(samples[("mark", ma, mb, drive)]),
+                ai=f"На диске «{drive or 'отдела'}» владелец исправляет метку {what(ma, ma)} на {what(mb, mb)} – проверь направление документа.")
+    by_src = collections.defaultdict(list)  # одно правило на исходную папку: все переносы из неё вместе
     for (fa, fb), c in folder_sw.items():
-        if c >= MIN:
-            add(f"folder:{fa}>{fb}", kind="cap", count=c, cap=70, when_area=fa,
-                msg=f"Файлы, которые модель кладёт в «{fa}», вы {c} раз переносили в «{fb}» – проверьте", examples=samples[("folder", fa, fb)][:3])
+        by_src[fa].append((c, fb))
+    for fa, tos in by_src.items():
+        tos = sorted(((c, fb) for c, fb in tos if c >= MIN), key=lambda x: -x[0])  # единичные переносы – не урок
+        if not tos or JUNK.search(fa):  # вынутое из карантина – не ошибка модели
+            continue
+        total = sum(c for c, _ in by_src[fa])
+        top_c, top = tos[0]
+        old = [r for rid, r in old_rules.items() if rid == f"folder:{fa}" or rid.startswith(f"folder:{fa}>")]
+        ex = _uniq([n for _, fb in tos for n in samples[("folder", fa, fb)]])
+        junk = [fb for _, fb in tos if JUNK.search(fb)]
+        if len(tos) == 1 and top_c / total >= 0.6:
+            msg = f"Файлы, которые модель кладёт в «{fa}», вы переносите в «{top}» ({top_c} из {total})"
+            ai = (f"Не клади в «{fa}»: такие файлы владелец переносит в «{top}»" + (" – как ненужные" if JUNK.search(top) else "") + ".")
+            kw = {"redirect": top}
+        else:
+            parts = ", ".join(f"«{fb}» – {c}" for c, fb in tos[:4])
+            msg = f"Из «{fa}» вы разносите файлы по разным папкам: {parts}"
+            ai = f"«{fa}» – неточное место: владелец разносит такие файлы по папкам " + ", ".join(f"«{fb}»" for _, fb in tos[:4]) + \
+                 " – выбирай по теме файла."
+            kw = {}
+        if junk:
+            ai += (" Папка " if len(junk) == 1 else " Папки ") + ", ".join(f"«{j}»" for j in junk) + " – для ненужного."
+        rules.append({"id": f"folder:{fa}", "on": all(r.get("on", True) for r in old) if old else True, "kind": "cap",
+                      "count": total, "cap": 70, "when_area": fa, "msg": msg + " – проверьте", "ai": ai,
+                      "targets": [{"folder": fb, "count": c} for c, fb in tos], "examples": ex, **kw})
     rules.sort(key=lambda r: -r["count"])
     return rules
 
@@ -112,7 +160,15 @@ def rebuild():
 
 
 def load():
-    return json.load(open(OUT, encoding="utf-8")) if os.path.exists(OUT) else rebuild()
+    if not os.path.exists(OUT):
+        return rebuild()
+    rules = json.load(open(OUT, encoding="utf-8"))
+    if any(not r.get("ai") for r in rules):  # уроки старого формата (до 2.1.2) – пересобрать, включённость сохраняется
+        try:
+            return rebuild()
+        except Exception:
+            pass
+    return rules
 
 
 def toggle(rid, on):
@@ -125,16 +181,18 @@ def toggle(rid, on):
 
 
 def prompt_block(limit=12):
-    """Блок для промпта модели: «как владелец поправляет имена и папки»."""
+    """Блок для промпта модели: «как владелец поправляет имена и папки» – по тексту ai каждого включённого правила."""
     rs = [r for r in load() if r.get("on", True)][:limit]
     if not rs:
         return ""
-    lines = ["УРОКИ ИЗ РУЧНЫХ ПРАВОК ФЁДОРА (учитывай их):"]
+    lines = ["УРОКИ ИЗ РУЧНЫХ ПРАВОК ФЁДОРА (это его решения – они важнее общих правил):"]
     for r in rs:
-        ex = "; ".join(r.get("examples") or [])[:160]
-        msg = r["msg"].replace(" – проверьте", "").replace("вы ", "владелец ").replace("Вы ", "владелец ")  # подсказка для модели, не для человека
-        msg = re.sub(r"(владелец(?: \d+ раз[а]?)? [а-яё]+?)ли\b", r"\1л", msg)
-        lines.append(f"- {msg} (раз: {r['count']})" + (f" – например: {ex}" if ex else ""))
+        ai = r.get("ai")
+        if not ai:  # правило старого формата (до пересборки)
+            ai = r["msg"].replace(" – проверьте", "").replace("вы меняете", "владелец меняет").replace("вы ", "владелец ").replace("Вы ", "владелец ")
+            ai = re.sub(r"(владелец(?: \d+ раз[а]?)? [а-яё]+?)ли\b", r"\1л", ai)
+        ex = "; ".join(_uniq(r.get("examples") or [], 2))[:200]
+        lines.append(f"- {ai} ({times(r.get('count', 0))})" + (f" Например: {ex}" if ex else ""))
     return "\n".join(lines)
 
 

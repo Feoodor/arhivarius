@@ -33,7 +33,7 @@ DEFAULTS = {
     "journal_folders": {"Основной архив": "Документы/{dir}"},
     "journal_sort_out": "number",  # ярлыки исходящих: по номеру («Исх-209_…»), иначе по дате
     "engine": "local",             # local | haiku
-    "theme": "system", "accent": "blue", "density": "comfortable",
+    "theme": "system", "accent": "blue", "density": "comfortable", "style": "notion",
     "user_name": "",          # как обращаться на главной
     "main_root": "Основной архив",  # главный диск архива: относительно него пишутся папки без названия диска
     "etalon": "",                  # эталон для перебора папки: пусто – архив на Google Диске, иначе путь к папке
@@ -95,6 +95,7 @@ def build():
     idx = C.static()["idx"]
     dec = C.decisions()
     known = C.static()["known"]
+    lastx = _last_exec()
     out = []
     for it in items:
         it = dict(it)
@@ -114,6 +115,14 @@ def build():
         it["q"] = q
         it["lane"] = lane_of(it, q, st)
         d = dec.get(it["key"])
+        it["named"] = it["failed"] = None
+        fx = lastx.get(it["key"])
+        if d and d.get("decision") in ("move", "quarantine", "rename") and fx and fx.get("ok") is False and (fx.get("ts") or "") >= (d.get("ts") or "~"):
+            it["failed"] = {"note": fx.get("note") or "", "decision": d["decision"], "ts": fx.get("ts")}  # не вышло на Диске – файл снова в разборе
+            d = None
+        if d and d.get("decision") == "rename":  # имя принято, место ещё под вопросом – файл остаётся в разборе
+            it["named"] = {"name": d.get("new_name", ""), "ts": d.get("ts", "")}
+            d = None
         it["decision"] = d if d and d.get("decision") != "undo" else None  # отменённое решение = файл снова ждёт
         it["modified"] = r.get("modified", "")
         it["size"] = int(r.get("size") or 0)
@@ -144,8 +153,18 @@ def build():
     return {"items": out, "groups": groups}
 
 
+def _last_exec():
+    """Последний итог выполнения по каждому файлу (exec_log.jsonl)."""
+    last = {}
+    for j in _jl("exec_log.jsonl"):
+        k = j.get("key")
+        if k and (j.get("ts") or "") >= ((last.get(k) or {}).get("ts") or ""):
+            last[k] = j
+    return last
+
+
 def data():
-    sig = (tuple(C._sig(p) for p in C.source_files()), C._sig(os.path.join(DATA, "decisions.jsonl")),
+    sig = (tuple(C._sig(p) for p in C.source_files()), C._sig(os.path.join(DATA, "decisions.jsonl")), C._sig(os.path.join(DATA, "exec_log.jsonl")),
            C._sig(SETTINGS), C._sig(os.path.join(DATA, "learned_rules.json")))
     with _lock:
         if _cache["sig"] != sig:
@@ -157,7 +176,7 @@ def data():
 def slim(it):
     """Строка для списка: без длинных полей (подробности – /api/detail)."""
     keep = ("key", "id", "name", "root", "folder", "ext", "step", "lane", "rec", "flags", "belongs", "q", "decision", "modified", "size",
-            "photo", "photo_group", "auto")
+            "photo", "photo_group", "auto", "named", "failed")
     o = {k: it.get(k) for k in keep}
     for m in ("gemma", "qwen", "haiku", "cloud", "recheck", "final"):
         v = it.get(m)
@@ -190,6 +209,7 @@ def stats():
         if j.get("key"):
             last[j["key"]] = j.get("op")
     moved = {k for k, op in last.items() if op in ("move", "rename", "quarantine")}
+    waiting = lambda i: not i.get("decision") or i["decision"].get("decision") == "defer"  # «Позже» – ещё не решено
     lanes = collections.Counter(i["lane"] for i in items if not i.get("decision"))
     conf = collections.Counter()
     for i in items:
@@ -208,27 +228,75 @@ def stats():
     last30 = [(str(today - datetime.timedelta(days=i)), days.get(str(today - datetime.timedelta(days=i)), 0)) for i in range(29, -1, -1)]
     unsorted = sum(1 for r in idx.values() if C.S8.UNSORTED.search(r.get("folder") or ""))
     return {"total_files": len(idx), "docs": sum(1 for i in items if i.get("step") != "photo"), "photos": sum(1 for i in items if i.get("step") == "photo"),
-            "analyzed": len(items), "decided": sum(1 for v in dec.values() if v.get("decision") != "undo"), "moved": len(moved),
-            "pending": sum(1 for i in items if not i.get("decision")),
+            "analyzed": len(items), "decided": sum(1 for v in dec.values() if v.get("decision") not in ("undo", "defer", "rename")) - sum(1 for i in items if i.get("failed")),
+            "failed": sum(1 for i in items if i.get("failed")),
+            "deferred": sum(1 for v in dec.values() if v.get("decision") == "defer"),
+            "named": sum(1 for i in items if i.get("named") and not i.get("decision")), "moved": len(moved),
+            "pending": sum(1 for i in items if waiting(i)),
             "unsorted_left": unsorted, "lanes": lanes, "confidence": conf,
             "decisions": collections.Counter(v.get("decision") for v in dec.values()),
             "years": sorted(years.items()), "drives": drives.most_common(), "per_day": last30,
             "photo_groups": len(d["groups"]), "photo_dissent": sum(len(g["dissent"]) for g in d["groups"]),
-            "lessons": len(Q.load_learned(DATA))}
+            "lessons": len(Q.load_learned(DATA)), "lessons_total": _lessons_total()}
+
+
+def _lessons_total():
+    try:
+        return len(json.load(open(os.path.join(DATA, "learned_rules.json"), encoding="utf-8")))
+    except (OSError, ValueError):
+        return 0
 
 
 # ---------- журнал ----------
-def journal(limit=200):
+def pending_exec():
+    """Решения «перенести/в карантин», записанные, но ещё не выполненные на Диске (настройка «Переносить сразу» выключена
+    или перенос не удался). Считаются только решения с отметкой времени (новые); итоги выполнения – exec_log.jsonl."""
+    import compare_server as CS
+    lastx = _last_exec()  # уже выполненные – не ждут; не вышедшие на Диске – снова в разборе с пометкой, тоже не ждут
+    keys = [k for k, d in CS.decisions().items()
+            if d.get("decision") in ("move", "quarantine", "rename") and d.get("ts") and ((lastx.get(k) or {}).get("ts") or "") < d["ts"]]
+    try:
+        import private_sort as P
+        priv = [{"job": x["job"], "pkey": x["pkey"]} for x in P.planned()]
+    except Exception:
+        priv = []
+    return {"keys": keys, "private": priv, "count": len(keys) + len(priv)}
+
+
+def journal(limit=300):
+    """Все действия с файлами: разбор (live_actions), «Загрузки» и перебор папок (private_actions), ярлыки (shortcut_actions)."""
     rows = []
     for j in _jl("live_actions.jsonl")[-limit:]:
         rows.append({"ts": j.get("ts"), "key": j.get("key"), "op": j.get("op"), "from": _rel(j.get("from")), "to": _rel(j.get("to")),
-                     "reason": j.get("reason")})
-    rows.reverse()
+                     "reason": j.get("reason"), "src": "review"})
+    for j in _jl("private_actions.jsonl")[-limit:]:
+        t = (j.get("time") or "").replace(" ", "T")
+        op = "undo" if j.get("undo") else {"copy": "copy", "move": "move", "rename": "move"}.get(j.get("how"), j.get("how") or "move")
+        if not j.get("undo") and QUAR in (j.get("to") or ""):
+            op = "quarantine"
+        rows.append({"ts": t, "key": "pv:%s:%s" % (j.get("job"), j.get("pkey")), "job": j.get("job"), "pkey": j.get("pkey"), "op": op,
+                     "from": _rel(j.get("from")), "to": _rel(j.get("to")), "reason": "загрузки и перебор папок", "src": "private"})
+    for j in _jl("shortcut_actions.jsonl")[-limit:]:
+        if j.get("op") == "shortcut":
+            rows.append({"ts": j.get("ts"), "key": "", "op": "shortcut", "from": "", "to": "%s/%s" % (j.get("parent_path") or j.get("parent") or "", j.get("name") or ""),
+                         "reason": "ярлык во «Входящих/Исходящих»", "src": "shortcut"})
+    for r in rows:  # перенос в ту же папку – это переименование («только имя»)
+        if r["op"] == "move" and r["from"] and r["to"] and r["from"].rsplit("/", 1)[0] == r["to"].rsplit("/", 1)[0]:
+            r["op"] = "rename"
+    for i, r in enumerate(rows):  # время – с точностью до секунды: при равенстве позже то, что ниже в журнале
+        r["_i"] = i
+    rows.sort(key=lambda r: (r.get("ts") or "", r["_i"]), reverse=True)
+    rows = rows[:limit]
+    for r in rows:
+        r.pop("_i", None)
     seen = set()
     for r in rows:  # «Отменить» – только у последнего действия с файлом
-        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "quarantine")
+        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "rename", "quarantine", "copy")
         seen.add(r["key"])
     return rows
+
+
+QUAR = "_Карантин_Архивариус"
 
 
 def _rel(p):
@@ -351,19 +419,38 @@ def _iter_files(path, limit):
                 return
 
 
-def sort_folder(path, etalon=None, copy=None, recursive=True):
+MODELS = {"": None, "gemma4:26b-a4b": "gemma4:26b-a4b", "qwen3.8:27b": "qwen3.8:27b"}
+
+
+def sort_info(path):
+    """Что за папка выбрана для перебора: на Google Диске она или на компьютере, сколько в ней файлов."""
+    path = (path or "").strip().strip('"')
+    if not path:
+        return {"exists": False}
+    ap = os.path.abspath(path)
+    on_drive = os.path.normcase(ap).startswith(os.path.normcase(MOUNT) + os.sep)
+    if not os.path.isdir(ap):
+        return {"exists": False, "path": ap, "on_drive": on_drive}
+    top = sum(1 for e in os.scandir(ap) if e.is_file())
+    return {"exists": True, "path": ap, "on_drive": on_drive, "rel": os.path.relpath(ap, MOUNT).replace(os.sep, "/") if on_drive else "",
+            "files": sum(1 for _ in _iter_files(ap, 5000)), "top_files": top}
+
+
+def sort_folder(path, etalon=None, copy=None, recursive=True, model=""):
     """«Перебор папки»: любая папка на компьютере (флешка, «мне дали папку») разбирается по эталону архива."""
     import private_sort as P
     import private_api
     s = settings()
     etalon = (s["etalon"] if etalon is None else etalon) or ""
     copy = s["sort_copy"] if copy is None else bool(copy)
+    if model not in MODELS:
+        raise ValueError("неизвестная модель: " + str(model))
     path = os.path.abspath((path or "").strip().strip('"'))
     if os.path.normcase(path).startswith(os.path.normcase(MOUNT) + os.sep) and not etalon:
-        rel = os.path.relpath(path, MOUNT).replace(os.sep, "/")  # папка уже на Диске – обычный частный разбор с переносом
-        job = P.new_job(rel, recursive)
+        rel = os.path.relpath(path, MOUNT).replace(os.sep, "/")  # папка уже на Диске – файлы переносятся внутри Диска (ID сохраняется)
+        job = P.new_job(rel, recursive, model_doc=MODELS[model])
     else:
-        job = P.new_job("", recursive, src_abs=path, etalon_abs=etalon, copy=copy, root="" if etalon else s["main_root"])
+        job = P.new_job("", recursive, model_doc=MODELS[model], src_abs=path, etalon_abs=etalon, copy=copy, root="" if etalon else s["main_root"])
     if os.environ.get("ARH_NO_WORKER") == "1":
         return sandbox_brain(job)
     private_api.ensure_worker()
@@ -377,6 +464,15 @@ PROMPTS = [
     ("images", "prompts/images_system.md", "Правила для фото и картинок", "Модель, которая смотрит на изображения."),
 ]
 HIST = os.path.join(DATA, "rules_history")
+DRAFT_DIR = os.path.join(HERE, "prompts", "draft")  # новая редакция правил: видна в интерфейсе, включается только по кнопке
+
+
+def _draft(pid):
+    for i, f, t, d in PROMPTS:
+        if i == pid:
+            fp = os.path.join(DRAFT_DIR, os.path.basename(f))
+            return fp, (open(fp, encoding="utf-8").read() if os.path.exists(fp) else "")
+    raise ValueError("нет таких правил: " + str(pid))
 
 
 def _prompt_text(pid):
@@ -397,7 +493,10 @@ def prompts():
     for i, f, t, d in PROMPTS:
         fp, text = _prompt_text(i)
         hist = sorted((x for x in os.listdir(HIST) if x.startswith(i + "_")), reverse=True) if os.path.isdir(HIST) else []
+        _, dr = _draft(i)
+        dr = dr if dr.strip() and dr.strip() != text.strip() else ""  # черновик, уже включённый, не показываем
         out.append({"id": i, "file": f, "title": t, "used_by": d, "text": text, "chars": len(text), "tokens": round(len(text) / 3.2),
+                    "draft": dr, "draft_chars": len(dr), "draft_tokens": round(len(dr) / 3.2),
                     "history": [{"id": h, "time": h[len(i) + 1:-3].replace("_", " ")} for h in hist[:20]]})
     try:
         import lessons
@@ -420,6 +519,14 @@ def prompt_save(pid, text):
     os.makedirs(os.path.dirname(fp), exist_ok=True)
     open(fp, "w", encoding="utf-8", newline="\n").write(text.replace("\r\n", "\n"))
     return {"ok": True, "chars": len(text)}
+
+
+def prompt_use_draft(pid):
+    """Включить новую редакцию: прежний текст уходит в историю (его можно вернуть), черновик становится правилами."""
+    _, dr = _draft(pid)
+    if not dr.strip():
+        raise ValueError("новой редакции для этих правил нет")
+    return prompt_save(pid, dr)
 
 
 def prompt_restore(pid, hid):
@@ -450,7 +557,7 @@ def dupes():
     for c in C.checks_view():
         if c["kind"] == "photo_dup" and c.get("group"):
             r = idx.get(c["key"]) or {}
-            groups[c["group"]].append({"key": c["key"], "name": c["name"], "folder": c["folder"], "root": c["root"], "size": c["size"],
+            groups[c["group"]].append({"key": c["key"], "id": c.get("id", ""), "name": c["name"], "folder": c["folder"], "root": c["root"], "size": c["size"],
                                        "modified": r.get("modified", ""), "keep_hint": c["keep"], "detail": c["detail"]})
     out = []
     for g, fs in groups.items():
@@ -504,7 +611,7 @@ def shortcut_plan():
     import live_exec
     st = settings()
     idx = C.static()["idx"]
-    done = {j.get("target") for j in _jl("shortcut_actions.jsonl") if j.get("op") == "shortcut"}
+    done = {j.get("target"): (j.get("ts") or "") for j in _jl("shortcut_actions.jsonl") if j.get("op") == "shortcut"}
     plan = []
     for k, r in idx.items():
         root = r["root"]
@@ -530,7 +637,7 @@ def shortcut_plan():
         if m.group(1) == "Исх" and m.group(2) and st.get("journal_sort_out") == "number":
             sname = f"Исх-{int(m.group(2)):03d}_" + MARK.sub("", name, count=1).lstrip("_")
         plan.append({"key": k, "id": r["id"], "name": name, "file": rel, "parent": parent, "shortcut_name": sname,
-                     "exists": r["id"] in done})
+                     "dir": dirname, "exists": r["id"] in done, "created": done.get(r["id"], "")})
     plan.sort(key=lambda x: (x["parent"], x["shortcut_name"]))
     return {"plan": plan, "new": sum(not p["exists"] for p in plan)}
 
@@ -544,7 +651,7 @@ def shortcut_apply(keys):
             if p["exists"] or (want and p["key"] not in want):
                 continue
             with open(os.path.join(DATA, "shortcut_actions.jsonl"), "a", encoding="utf-8") as f:
-                f.write(json.dumps({"op": "shortcut", "id": "sandbox-" + p["id"], "target": p["id"], "parent": p["parent"], "name": p["shortcut_name"],
+                f.write(json.dumps({"op": "shortcut", "id": "sandbox-" + p["id"], "target": p["id"], "parent": p["parent"], "parent_path": p["parent"], "name": p["shortcut_name"],
                                     "ts": datetime.datetime.now().isoformat(timespec="seconds"), "sandbox": True}, ensure_ascii=False) + "\n")
             res.append({"key": p["key"], "ok": True, "note": "песочница"})
         return res
@@ -563,7 +670,7 @@ def shortcut_apply(keys):
                 res.append({"key": p["key"], "ok": False, "note": "папка ещё не синхронизирована, повторите через минуту"})
                 continue
             sc = drive_api.shortcut(svc, p["id"], pid, p["shortcut_name"])
-            rec = {"op": "shortcut", "id": sc.get("id"), "target": p["id"], "parent": pid, "name": p["shortcut_name"],
+            rec = {"op": "shortcut", "id": sc.get("id"), "target": p["id"], "parent": pid, "parent_path": p["parent"], "name": p["shortcut_name"],
                    "ts": datetime.datetime.now().isoformat(timespec="seconds")}
             with open(os.path.join(DATA, "shortcut_actions.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -578,6 +685,19 @@ STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/htm
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/app/sw.js": ("sw.js", "application/javascript"), "/app/icon.svg": ("icon.svg", "image/svg+xml"),
           "/app/styles": ("styles.html", "text/html")}
+
+
+OPEN_HOSTS = ("https://drive.google.com/", "https://docs.google.com/", "https://github.com/")
+
+
+def open_external(url, client):
+    """Открыть ссылку в браузере по умолчанию на этом ПК. Только для окна на этом же ПК и только Диск/GitHub."""
+    if client not in ("127.0.0.1", "::1"):
+        return {"ok": False, "error": "только с этого компьютера"}
+    if not url.startswith(OPEN_HOSTS) or any(c in url for c in "\r\n\"'<> "):
+        return {"ok": False, "error": "ссылка не разрешена"}
+    import webbrowser
+    return {"ok": bool(webbrowser.open(url))}
 
 
 def get(p, a, h):
@@ -602,10 +722,14 @@ def get(p, a, h):
     if r == "items":
         d = data()
         lane = a.get("lane")
-        rows = [slim(i) for i in d["items"] if (not lane or i["lane"] == lane) and (a.get("all") or not i.get("decision"))]
+        parked = ("defer", "leave")
+        rows = [slim(i) for i in d["items"] if (not lane or i["lane"] == lane)
+                and (a.get("all") or not i.get("decision") or i["decision"].get("decision") in parked)]
         h._json({"items": rows, "settings": settings()})
     elif r == "stats":
         h._json(stats())
+    elif r == "pending_exec":
+        h._json(pending_exec())
     elif r == "photo_groups":
         h._json(data()["groups"])
     elif r == "lessons":
@@ -621,6 +745,10 @@ def get(p, a, h):
         h._json(dupes())
     elif r == "shortcuts/plan":
         h._json(shortcut_plan())
+    elif r == "sort_info":
+        h._json(sort_info(a.get("path", "")))
+    elif r == "open":  # внешняя ссылка – в обычном браузере пользователя (окно программы – с чистым профилем)
+        h._json(open_external(a.get("url", ""), h.client_address[0]))
     elif r == "fs":
         try:
             h._json(fs_list(a.get("path", "")))
@@ -672,12 +800,14 @@ def post(p, h):
             h._json(app_update.install(settings().get("update_repo", "")))
         except Exception as e:
             h._json({"ok": False, "note": f"{type(e).__name__}: {e}"[:200]})
-    elif r in ("sort_folder", "prompts/save", "prompts/restore"):
+    elif r in ("sort_folder", "prompts/save", "prompts/restore", "prompts/use_draft"):
         try:
             if r == "sort_folder":
-                h._json(sort_folder(j.get("path"), j.get("etalon"), j.get("copy"), j.get("recursive", True)))
+                h._json(sort_folder(j.get("path"), j.get("etalon"), j.get("copy"), j.get("recursive", True), j.get("model", "")))
             elif r == "prompts/save":
                 h._json(prompt_save(j.get("id"), j.get("text")))
+            elif r == "prompts/use_draft":
+                h._json(prompt_use_draft(j.get("id")))
             else:
                 h._json(prompt_restore(j.get("id"), j.get("hist", "")))
         except (ValueError, OSError) as e:

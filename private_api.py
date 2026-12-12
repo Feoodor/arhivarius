@@ -256,7 +256,8 @@ def post(p, j):
         out = []
         for it in j.get("items") or [j]:
             try:
-                d = P.decide(j["job"], it["pkey"], it["decision"], it.get("name", ""), it.get("folder", ""), j.get("props", True))
+                d = P.decide(j["job"], it["pkey"], it["decision"], it.get("name", ""), it.get("folder", ""), j.get("props", True),
+                             run=j.get("exec", True) is not False)
                 if d.get("decision") == "move" and (d.get("exec") or {}).get("to"):
                     rel = d["exec"]["to"].rsplit("/", 1)[0]
                     add_known(rel.split("/", 1)[1] if rel.startswith("Основной архив") else rel)

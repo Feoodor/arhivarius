@@ -47,12 +47,20 @@ def busy(port):
 
 
 def open_window(url):
+    """Окно программы – Edge/Chrome в режиме приложения со СВОИМ чистым профилем.
+    Без отдельного профиля окно открывалось в профиле пользователя, и в нём появлялись
+    его расширения (плавающие кнопки ИИ-помощников и т.п.). Внешние ссылки (Google Диск,
+    GitHub) программа открывает в обычном браузере пользователя – см. /api/app/open."""
     if os.environ.get("ARH_NO_WINDOW") == "1":  # проверка сборки без окна
         return
+    prof = os.path.join(LOCAL, "window")
+    os.makedirs(prof, exist_ok=True)
     for exe in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
                 r"C:\Program Files\Google\Chrome\Application\chrome.exe"):
         if os.path.exists(exe):
-            subprocess.Popen([exe, "--app=" + url, "--window-size=1280,860"])
+            subprocess.Popen([exe, "--app=" + url, "--window-size=1280,860", "--user-data-dir=" + prof,
+                              "--disable-extensions", "--no-first-run", "--no-default-browser-check",
+                              "--disable-sync", "--disable-features=msEdgeSidebarV2,msHubApps,EdgeShoppingAssistantEnabled"])
             return
     webbrowser.open(url)
 

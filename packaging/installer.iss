@@ -1,8 +1,8 @@
 ; Inno Setup: установщик «Архивариуса» для Windows. По умолчанию – без прав администратора, в профиль пользователя;
 ; можно выбрать «для всех пользователей», папку программы и папку для рабочих данных (пишется в {app}\config.json).
-; Сборка: iscc /DAppVer=2.1.1 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
+; Сборка: iscc /DAppVer=2.1.2 packaging\installer.iss  (после pyinstaller; берёт dist\Arhivarius)
 #ifndef AppVer
-  #define AppVer "2.1.1"
+  #define AppVer "2.1.2"
 #endif
 [Setup]
 AppId={{6B0C7E2A-3F1D-4B8E-9A51-9C2D41E7B605}

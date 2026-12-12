@@ -604,12 +604,22 @@ def write_props(path, description, title=""):
         return f"свойства не записаны: {type(e).__name__}"
 
 
-def decide(job, pkey, decision, name="", folder="", props=True):
-    """decision: move | quarantine | leave | undo. Выполняет сразу и пишет журнал. Возвращает запись решения."""
+def decide(job, pkey, decision, name="", folder="", props=True, run=True):
+    """decision: move | quarantine | leave | undo. Выполняет сразу и пишет журнал. Возвращает запись решения.
+    run=False (настройка «Переносить сразу» выключена): решение только записывается, выполнит его run_planned()."""
     rec = next((r for r in items(job) if r["pkey"] == pkey), None)
     if not rec:
         raise ValueError("нет такого файла в задании")
     prev = rec.get("decision") or {}
+    if not run and decision in ("move", "quarantine"):
+        if prev and prev.get("decision") in ("move", "quarantine") and (prev.get("exec") or {}).get("ok"):
+            raise ValueError("уже выполнено – сначала «Отменить»")
+        if decision == "move" and not folder.strip() and (rec.get("archive") or job_of(job).get("src_abs")):
+            raise ValueError("укажите папку в архиве, куда положить файл")
+        d = {"pkey": pkey, "decision": decision, "name": name, "folder": folder, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+             "exec": {"ok": None, "planned": True, "note": "решение записано, перенос – кнопкой «Перенести сейчас»"}}
+        append(os.path.join(jdir(job), "decisions.jsonl"), d)
+        return d
     if decision == "undo":
         res = undo(job, prev)
         d = {"pkey": pkey, "decision": "undo", "time": time.strftime("%Y-%m-%d %H:%M:%S"), "exec": res}
@@ -672,6 +682,26 @@ def decide(job, pkey, decision, name="", folder="", props=True):
     d = {"pkey": pkey, "decision": decision, "name": name, "folder": folder, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "exec": res}
     append(os.path.join(jdir(job), "decisions.jsonl"), d)
     return d
+
+
+def planned():
+    """Записанные, но не выполненные решения всех заданий: [{job, pkey, decision}]."""
+    out = []
+    for jb in jobs():
+        for r in items(jb["id"]):
+            d = r.get("decision") or {}
+            if d.get("decision") in ("move", "quarantine") and (d.get("exec") or {}).get("planned"):
+                out.append({"job": jb["id"], "pkey": r["pkey"], "decision": d["decision"]})
+    return out
+
+
+def run_planned(job, pkey):
+    """Выполнить записанное решение (кнопка «Перенести сейчас»)."""
+    rec = next((r for r in items(job) if r["pkey"] == pkey), None)
+    d = (rec or {}).get("decision") or {}
+    if not d.get("exec", {}).get("planned"):
+        raise ValueError("решение уже выполнено или отменено")
+    return decide(job, pkey, d["decision"], d.get("name", ""), d.get("folder", ""), run=True)
 
 
 def undo(job, prev):

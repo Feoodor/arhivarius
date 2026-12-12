@@ -41,8 +41,18 @@ def _do(r, src, dst, op, reason):
         return {"ok": True, "note": "файл уже на месте", "to": dst}
     if not os.path.isfile(src):
         return {"ok": False, "note": "файл не найден на Диске: " + src}
+    note = ""
     if os.path.exists(dst):
-        return {"ok": False, "note": "в целевой папке уже есть файл с таким именем: " + os.path.basename(dst)}
+        if op == "back":  # отмена: на прежнем месте уже лежит другой файл – ничего не трогаем
+            return {"ok": False, "note": "на прежнем месте уже есть файл с таким именем: " + os.path.basename(dst)}
+        stem, ext = os.path.splitext(dst)  # перенос: имя занято (несколько фото одного события и т.п.) – _2, _3…
+        k = 2
+        while os.path.exists("%s_%d%s" % (stem, k, ext)):
+            k += 1
+        dst = "%s_%d%s" % (stem, k, ext)
+        if len(dst) > MAXPATH:
+            return {"ok": False, "note": "имя занято, а с номером путь длиннее %d знаков: %s" % (MAXPATH, os.path.basename(dst))}
+        note = "имя было занято – добавлен номер: " + os.path.basename(dst)
     size = os.path.getsize(src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     os.rename(src, dst)
@@ -51,7 +61,7 @@ def _do(r, src, dst, op, reason):
     with open(LIVE, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.datetime.now().isoformat(timespec="seconds"), "key": r["key"], "op": op,
                             "from": src, "to": dst, "size": size, "reason": reason}, ensure_ascii=False) + "\n")
-    return {"ok": True, "to": dst}
+    return {"ok": True, "to": dst, "note": note} if note else {"ok": True, "to": dst}
 
 
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -74,7 +84,7 @@ def target(rec, r, src=None):
     """Куда должен попасть файл по решению (None – решение не требует места)."""
     src = src or where(r)
     d = rec["decision"]
-    if d == "move":
+    if d in ("move", "rename"):  # rename – имя принято, файл остаётся в своей папке (место решится позже)
         if rec.get("choice") in ("fix_name", "fix_ext") or not rec.get("to"):  # только имя – файл остаётся там, где он сейчас
             dst_dir = os.path.dirname(src)
         else:
@@ -108,5 +118,7 @@ def apply(rec, r):
             return {"ok": True, "note": ""}
         if len(dst) > MAXPATH:
             return {"ok": False, "note": "слишком длинный путь (%d знаков, Windows допускает ~250) – сократите имя или папку: %s" % (len(dst), os.path.basename(dst))}
-        op = {"move": "move", "quarantine": "quarantine"}.get(rec["decision"], "back")
-        return _do(r, src, dst, op, {"move": "одобрено в таблице", "quarantine": "карантин из таблицы"}.get(op, "отмена в таблице"))
+        op = {"move": "move", "rename": "move", "quarantine": "quarantine"}.get(rec["decision"], "back")
+        reason = "имя принято, место – позже" if rec["decision"] == "rename" else \
+            {"move": "одобрено в таблице", "quarantine": "карантин из таблицы"}.get(op, "отмена в таблице")
+        return _do(r, src, dst, op, reason)

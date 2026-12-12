@@ -364,6 +364,8 @@ def check(name, folder, text="", pct=None, root="", variants=None, learned=None,
                     n = new
             elif r.get("cap"):
                 add("learned", "warn", r.get("msg") or "правило из ваших правок", cap=int(r["cap"]))
+                if r.get("redirect"):  # почти все такие файлы вы переносили в одно место – предложить его
+                    checks[-1]["fix_folder"] = r["redirect"]
         except re.error:
             continue
     # итоговая уверенность

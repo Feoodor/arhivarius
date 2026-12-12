@@ -321,14 +321,52 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace
 .th.dis{border-color:var(--warn)}.th.dis .flag{background:#c47f00}
 .th.fixd .flag{background:var(--fix)}
 .th.agr .flag{background:rgba(0,0,0,.35)}
+.th.focus{outline:2px solid var(--ac);outline-offset:2px}.th.open{border-color:var(--ac)}.th.sel{border-color:var(--ac);box-shadow:inset 0 0 0 3px var(--ac)}
+.th .cbx{position:absolute;top:5px;left:5px;width:22px;height:22px;border-radius:6px;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;opacity:0;transition:opacity .12s}
+.th:hover .cbx,.th.sel .cbx,.selecting .th .cbx{opacity:1}.th.sel .cbx{background:var(--ac)}
+.th .cbx svg{width:14px;height:14px}
+.th .nm{position:absolute;left:0;right:0;top:0;padding:3px 30px 3px 30px;font-size:10.5px;color:#fff;background:linear-gradient(rgba(0,0,0,.55),transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th.named::after{content:'имя ✓';position:absolute;right:5px;bottom:5px;font-size:10px;padding:1px 5px;border-radius:6px;background:var(--good);color:#fff}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin:-4px 0 12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:16px;height:16px;border-radius:50%;display:inline-grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;color:#fff}
+.pnames{margin-top:10px;font-size:12.5px;border-top:1px solid var(--ln)}
+.pnames div{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:4px 0;border-bottom:1px solid var(--ln);align-items:baseline}
+.pnames .rnew{font-size:12.5px;word-break:break-word}
+/* группы в разборе */
+.lgh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 4px 6px;font-size:13px;position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--ln)}
+.lgh .t{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-weight:600}
+.lgh .t svg{flex:none;color:var(--fa)}
 /* повторы */
 .dgroup{background:var(--surf);border:1px solid var(--ln);border-radius:var(--rl);padding:12px;margin-bottom:10px}
-.dfiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:8px}
-.dfile{display:flex;gap:10px;align-items:center;border:1px solid var(--ln);border-radius:var(--r);padding:8px;cursor:pointer}
+.dfiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:8px}
+.dfile{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--ln);border-radius:var(--r);padding:8px}
 .dfile.keep{border-color:var(--good);background:var(--goods)}
-.dfile .t{min-width:0;font-size:12.5px}
-.dfile .t div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dfile .fic{width:46px;height:46px}
+.dfile.gone{opacity:.45}
+.dfile .t{min-width:0;flex:1;font-size:12.5px}
+.dfile .t .p{word-break:break-word;color:var(--mu)}
+.dfile .fic{width:64px;height:64px;cursor:zoom-in;flex:none}
+.dfile .op{display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none}
+.radio{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--ln2);background:var(--surf)}
+.radio::before{content:'';width:12px;height:12px;border-radius:50%;border:2px solid var(--ln2)}
+.radio.on{border-color:var(--good);color:var(--good);font-weight:600}.radio.on::before{border-color:var(--good);background:var(--good);box-shadow:inset 0 0 0 2px var(--surf)}
+.bigprev{max-width:100%;max-height:56vh;border-radius:var(--r);display:block;margin:0 auto}
+/* ярлыки */
+.scrow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 4px;border-bottom:1px solid var(--ln);font-size:13px}
+.scrow .l{display:grid;grid-template-columns:118px 1fr;gap:2px 8px;word-break:break-word}
+.scrow .l span:nth-child(odd){color:var(--fa);font-size:12px}
+.scrow .s{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+/* «Ещё» в разборе папки */
+details.more{margin:10px 0 0;border-top:1px dashed var(--ln2);padding-top:8px}
+details.more summary{cursor:pointer;font-size:13px;color:var(--act);font-weight:500;list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:'▸';transition:transform .15s}details.more[open] summary::before{transform:rotate(90deg)}
+.opts{display:grid;gap:8px;margin-top:8px}
+.opt{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:8px 10px;border:1px solid var(--ln);border-radius:var(--r);cursor:pointer}
+.opt input{margin-top:3px}.opt.on{border-color:var(--ac);background:var(--acs)}
+.opt small{display:block;color:var(--mu);font-size:12px}
+.where{font-size:12.5px;margin-top:6px;padding:8px 10px;border-radius:var(--r);background:var(--surf3);color:var(--mu)}
+.where b{color:var(--tx)}
 /* таблицы */
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl th{text-align:left;font-weight:500;color:var(--mu);font-size:12px;padding:6px 8px;border-bottom:1px solid var(--ln);position:sticky;top:0;background:var(--bg)}
@@ -408,6 +446,9 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace
  .set .c{grid-row:auto;grid-column:1;margin-top:6px}
  .top .btn{height:38px}
  .tbl .hide-m,.hide-m{display:none !important}
+ .lgh .t{flex-basis:100%;font-size:13px}.lgh .muted{margin-right:auto}
+ .scrow{grid-template-columns:1fr}.scrow .s{grid-row:auto;grid-column:1;flex-direction:row}.scrow .l{grid-template-columns:1fr}
+ .dfile{flex-wrap:wrap}.dfile .op{flex-direction:row;width:100%;justify-content:flex-end}
  .hero{flex-wrap:wrap;gap:12px;padding:14px}
  .hero .t{flex:1 1 calc(100% - 46px)}
  .hero .btn{flex:1;justify-content:center;height:42px}
@@ -499,22 +540,28 @@ const LANES=[
  {id:'hard',t:'Трудные',c:'var(--bad)',d:'Серьёзные замечания проверки или модели не согласны. Начните отсюда.'},
  {id:'review',t:'Спорные',c:'var(--warn)',d:'Есть предупреждения – посмотрите «Почему» и решите.'},
  {id:'group',t:'Обычные',c:'var(--ac)',d:'Замечаний нет, но уверенность ниже порога.'},
- {id:'sure',t:'Уверенные',c:'var(--good)',d:'Уверенность не ниже порога и без замечаний – можно перенести пачкой.'},
+ {id:'sure',t:'Уверенные',c:'var(--good)',d:'Уверенность не ниже порога и без замечаний – можно принять пачкой.'},
  {id:'other',t:'Другие проекты',c:'#8b5cf6',d:'Проект, приходы, личное – файлы не молодёжного отдела.'},
  {id:'check',t:'Проверка файлов',c:'var(--fa)',d:'Битые, пустые, с кракозябрами в имени – сначала посмотреть сам файл.'},
 ];
-const LANE=Object.fromEntries(LANES.map(l=>[l.id,l]));
+const PARK={id:'parked',t:'Отложенные',c:'var(--fa)',d:'Файлы, которые вы отложили («Позже») или оставили как есть. «Вернуть» – снова в разбор.'};
+const LANE=Object.fromEntries(LANES.concat([PARK]).map(l=>[l.id,l]));
 const CODE={date:'Дата ≠ исходной',prochee:'«Прочее» убрано',booklet:'Тип «Буклет»',year:'Год ≠ папка',direction:'Вх / Исх',folder_direction:'Папка Вх/Исх',temple:'Храм в отчёте',
  disagree:'Модели спорят',learned:'Ваш урок',photo_group:'Фото этого часа'};
 const LVL={bad:['!','Ошибка'],warn:['?','Проверить'],fix:['✓','Исправлено кодом'],ok:['✓','В порядке']};
-const DEC={move:'Перенесено',quarantine:'В карантин',defer:'Отложено',leave:'Оставлено на месте',undo:'Отменено'};
+function EX(){return !S.settings||S.settings.exec_now!==false}
+/* надписи зависят от настройки «Переносить сразу»: выключена – решения только записываются */
+function MV(){return EX()?{verb:'Перенести',acc:'Принять и перенести',save:'Сохранить и перенести',sure:'Перенести все уверенные',done:'Перенесено'}:{verb:'Принять',acc:'Принять (перенос – позже)',save:'Сохранить решение',sure:'Принять все уверенные',done:'Решение записано'}}
+const DEC={move:'Перенесено',quarantine:'В карантин',defer:'Отложено',leave:'Оставлено на месте',undo:'Отменено',rename:'Имя принято'};
+const GRP={src:'По исходной папке',dst:'По предложенной папке',none:'Без групп'};
 const MODELS={gemma:'Gemma',qwen:'Qwen',haiku:'Haiku',cloud:'Sonnet',recheck:'Повторный разбор',final:'Итог'};
 const ACCENTS={blue:['#0f74d0','#4a9df0','#3b82f6','#06b6d4'],violet:['#6d4ee0','#9d86f5','#7c3aed','#ec4899'],teal:['#0b7069','#3cc3b4','#0d9488','#22c55e'],
  amber:['#a35a00','#e8a33c','#f59e0b','#ef4444'],rose:['#c2255c','#f0709b','#e11d48','#f97316'],graphite:['#37352f','#d6d5d2','#57534e','#a8a29e']};
-const VIEWS={overview:'Обзор',review:'Разбор',photos:'Фото',dupes:'Повторы',inbox:'Загрузки',journal:'Журнал',lessons:'Уроки ИИ',rules:'Правила для ИИ',shortcuts:'Ярлыки Вх/Исх',settings:'Настройки'};
+const VIEWS={overview:'Обзор',review:'Разбор',photos:'Фото',dupes:'Повторы',inbox:'Загрузки',journal:'Журнал и откат',lessons:'Уроки ИИ',rules:'Правила для ИИ',shortcuts:'Ярлыки Вх/Исх',settings:'Настройки'};
 
 const S={items:[],byKey:new Map(),settings:{},stats:null,groups:null,view:'overview',lane:'hard',sel:new Set(),focus:-1,filter:'',sort:'pct',
- peek:null,folders:null,undo:[],loading:true,limit:150,inbox:null,dupes:null,dupeRule:'hint',journal:null,lessons:null,shortcuts:null,uploads:[],rules:null,ruleTab:'rules',preview:null,version:null,sortPath:'',sortEtalon:null};
+ peek:null,folders:null,undo:[],loading:true,limit:150,inbox:null,dupes:null,dupeRule:'hint',journal:null,lessons:null,shortcuts:null,uploads:[],rules:null,ruleTab:'rules',preview:null,version:null,sortPath:'',sortEtalon:null,
+ grp:localStorage.getItem('arh.grp')||'src',scAll:{},pgOpen:{},dupeGone:new Set(),sortInfo:null,sortModel:'',sortRec:true,ruleDirty:false};
 
 /* ---------- сеть ---------- */
 async function api(path,body){
@@ -531,7 +578,8 @@ async function load(soft){
   const d=await api('/api/app/items');
   if(d.error){S.loading=false;render();toast('Не удалось загрузить список: '+d.error,'bad');return}
   const keep=new Map(S.items.map(i=>[i.key,i]));
-  S.items=d.items.map(i=>{const o=keep.get(i.key);if(o){for(const k of ['_choice','_name','_folder','_edited'])if(o[k]!==undefined)i[k]=o[k]}return i});
+  S.items=d.items.map(i=>{const o=keep.get(i.key);if(o){for(const k of ['_choice','_name','_folder','_edited'])if(o[k]!==undefined)i[k]=o[k]}
+    i._parked=i.decision&&['defer','leave'].includes(i.decision.decision)?i.decision.decision:'';return i});
   S.byKey=new Map(S.items.map(i=>[i.key,i]));
   S.settings=d.settings||{};S.loading=false;applyLook();
   if(!soft)S.stats=null;
@@ -592,7 +640,7 @@ const changed=it=>!!(it._edited||(it._choice&&it._choice!==it.rec));
 function qOf(it){return changed(it)?(it._q||{checks:[]}):(it.q||{})}
 function prop(it){
   const v=variantOf(it),q=it.q||{},cq=changed(it)?it._q:null;
-  return {name:it._name??(cq?cq.name:(changed(it)?(v.name||''):(q.name||v.name||''))),
+  return {name:it._name??(it.named&&it.named.name?it.named.name:(cq?cq.name:(changed(it)?(v.name||''):(q.name||v.name||'')))),
     folder:it._folder??(cq&&cq.folder_fix?cq.folder_fix:(!changed(it)&&q.folder_fix?q.folder_fix:(v.folder||''))),
     pct:changed(it)?(cq?cq.pct:null):(q.pct??v.pct),isNew:!!v.new,from:it._choice||it.rec||'final'};
 }
@@ -601,16 +649,21 @@ async function recheck(it){ // живая проверка после выбор
   const r=await api(`/api/app/check?key=${encodeURIComponent(it.key)}&name=${encodeURIComponent(p.name)}&folder=${encodeURIComponent(p.folder)}&root=${encodeURIComponent(it.root||'')}&pct=${base??''}`);
   if(!r.error){it._q=r;softRender()}
 }
-const live=()=>S.items.filter(i=>!i._done);
+const live=()=>S.items.filter(i=>!i._done&&!i._parked);
+const parked=()=>S.items.filter(i=>i._parked&&!i._done);
+const gkey=i=>S.grp==='dst'?(prop(i).folder||''):S.grp==='src'?curPath(i):'';
 function counts(){const c={};for(const i of live())c[i.lane]=(c[i.lane]||0)+1;return c}
 function laneItems(){
   const f=S.filter.trim().toLowerCase();
-  let a=live().filter(i=>i.lane===S.lane);
+  let a=S.lane==='parked'?parked():live().filter(i=>i.lane===S.lane&&i.step!=='photo');
   if(f)a=a.filter(i=>(i.name+' '+prop(i).name+' '+prop(i).folder+' '+(i.folder||'')).toLowerCase().includes(f));
   const P=i=>prop(i).pct??-1;
   if(S.sort==='pct')a.sort((x,y)=>P(x)-P(y));else if(S.sort==='pct_desc')a.sort((x,y)=>P(y)-P(x));
   else if(S.sort==='folder')a.sort((x,y)=>prop(x).folder.localeCompare(prop(y).folder,'ru'));else if(S.sort==='name')a.sort((x,y)=>x.name.localeCompare(y.name,'ru'));
   else if(S.sort==='date')a.sort((x,y)=>(y.modified||'').localeCompare(x.modified||''));
+  if(S.grp!=='none'){ // группы: порядок групп – по первому файлу в выбранной сортировке, внутри группы – та же сортировка
+    const ord=new Map();a.forEach((x,i)=>{const k=gkey(x);if(!ord.has(k))ord.set(k,i)});
+    a=a.map((x,i)=>[x,i]).sort((p,q)=>ord.get(gkey(p[0]))-ord.get(gkey(q[0]))||p[1]-q[1]).map(p=>p[0])}
   return a;
 }
 
@@ -631,6 +684,7 @@ function after(){ // догрузка данных экрана
   if(S.view==='photos'&&!S.groups)api('/api/app/photo_groups').then(g=>{S.groups=Array.isArray(g)?g:[];render()});
   if(S.view==='dupes'&&!S.dupes)api('/api/app/dupes').then(d=>{S.dupes=Array.isArray(d)?d:[];applyDupeRule();render()});
   if(S.view==='inbox'&&!S.inbox)loadInbox();
+  if(['overview','journal'].includes(S.view)&&!S.pend)api('/api/app/pending_exec').then(d=>{S.pend=d&&!d.error?d:{keys:[],count:0};render()});
   if(S.view==='journal'&&!S.journal)api('/api/app/journal').then(d=>{S.journal=Array.isArray(d)?d:[];render()});
   if(S.view==='lessons'&&!S.lessons)api('/api/app/lessons').then(d=>{S.lessons=Array.isArray(d)?d:[];render()});
   if(S.view==='rules'&&!S.rules)api('/api/app/prompts').then(d=>{S.rules=d;render()});
@@ -643,17 +697,20 @@ function renderNav(){
   let h=ni('overview','home','Обзор');
   h+=`<button class="ni ${S.view==='review'?'on':''}" data-go="review">${ic('list')}Разбор<span class="n">${fmtN(pend)}</span></button>`;
   for(const l of LANES)h+=`<button class="ni lsub ${S.view==='review'&&S.lane===l.id?'on':''}" data-go="review/${l.id}"><span class="dot" style="background:${l.c}"></span>${l.t}<span class="n">${fmtN(c[l.id]||0)}</span></button>`;
-  h+=ni('photos','image','Фото',c.photo||0)+ni('dupes','copy','Повторы',S.dupes?S.dupes.length:null)+ni('inbox','upload','Загрузки');
+  const np=parked().length;
+  if(np||S.lane==='parked')h+=`<button class="ni lsub ${S.view==='review'&&S.lane==='parked'?'on':''}" data-go="review/parked"><span class="dot" style="background:${PARK.c}"></span>${PARK.t}<span class="n">${fmtN(np)}</span></button>`;
+  h+=ni('photos','image','Фото',c.photo||0)+ni('dupes','copy','Повторы',S.dupes?dupeGroups().length:null)+ni('inbox','upload','Загрузки');
   h+='<div class="nsec">Архив</div>'+ni('journal','history','Журнал и откат')+ni('shortcuts','link','Ярлыки Вх/Исх')+ni('lessons','spark','Уроки ИИ')+ni('rules','text','Правила для ИИ')+ni('settings','gear','Настройки');
   $('#nav').innerHTML=h;
-  $('#sideMode').textContent=S.settings.exec_now===false?'только решения':'переносит сразу';
+  $('#sideMode').textContent=EX()?'переносит сразу':'только решения'+(S.pend&&S.pend.count?' · ждут '+fmtN(S.pend.count):'');
 }
 function renderTabbar(){
   const c=counts();const hard=(c.hard||0);
   const b=(v,icon,t,on,extra='')=>`<button class="${on?'on':''}" data-go="${v}">${ic(icon)}<span>${t}</span>${extra}</button>`;
-  $('#tabbar').innerHTML=b('overview','home','Обзор',S.view==='overview')+b('review','list','Разбор',S.view==='review',hard?`<span class="cnt">${hard>99?'99+':hard}</span>`:'')
+  const cnt=(n,t)=>n?`<span class="cnt" title="${t}">${n>99?'99+':n}</span>`:'';
+  $('#tabbar').innerHTML=b('overview','home','Обзор',S.view==='overview')+b('review','list','Разбор',S.view==='review',cnt(hard,'трудных'))
    +`<button class="up" data-a="pick" aria-label="Загрузить файлы"><span class="plus">${ic('plus','l')}</span><span>Загрузить</span></button>`
-   +b('photos','image','Фото',S.view==='photos')+`<button class="${['dupes','inbox','journal','lessons','rules','shortcuts','settings'].includes(S.view)?'on':''}" data-a="moreSheet">${ic('menu')}<span>Ещё</span></button>`;
+   +b('photos','image','Фото',S.view==='photos',cnt(c.photo||0,'фото ждут решения'))+`<button class="${['dupes','inbox','journal','lessons','rules','shortcuts','settings'].includes(S.view)?'on':''}" data-a="moreSheet">${ic('menu')}<span>Ещё</span></button>`;
 }
 
 /* ---------- Обзор ---------- */
@@ -664,15 +721,16 @@ function v_overview(){
   let h=`<div class="top"><div><h1>${greet()}${S.settings.user_name?', '+esc(S.settings.user_name):''}</h1><p class="sub">${S.loading?'Загружаю…':`Ждут решения <b>${plural(pend,'файл','файла','файлов')}</b> · трудных ${fmtN(c.hard||0)} · фото ${fmtN(c.photo||0)}`}</p></div><div class="sp"></div>
    <button class="btn" data-a="pick">${ic('upload')}Загрузить файлы</button></div>`;
   if(S.version&&S.version.newer)h+=`<div class="suggest" style="margin-bottom:12px"><span class="t">${ic('bolt')} Доступна новая версия <b>${esc(S.version.latest.tag)}</b> (у вас ${esc(S.version.version)}).</span><button class="btn sm" data-go="settings">Подробнее</button></div>`;
-  if(sure)h+=`<div class="hero"><div class="logo">${ic('bolt')}</div><div class="t"><b>${plural(sure,'уверенный файл','уверенных файла','уверенных файлов')} можно перенести сразу</b><div class="muted">Уверенность от ${S.settings.auto_threshold||95}% и без единого замечания проверки. Каждый перенос записывается в журнал и отменяется.</div></div>
-   <button class="btn" data-go="review/sure">Посмотреть</button><button class="btn pri" data-a="moveSure">Перенести</button></div>`;
+  h+=pendBanner();
+  if(sure)h+=`<div class="hero"><div class="logo">${ic('bolt')}</div><div class="t"><b>${plural(sure,'уверенный файл','уверенных файла','уверенных файлов')} ${EX()?'можно перенести сразу':'можно принять пачкой'}</b><div class="muted">Уверенность от ${S.settings.auto_threshold||95}% и без единого замечания проверки. ${EX()?'Каждый перенос записывается в журнал и отменяется.':'Решения запишутся, а перенос на Диске – кнопкой «Перенести сейчас».'}</div></div>
+   <button class="btn" data-go="review/sure">Посмотреть</button><button class="btn pri" data-a="moveSure">${MV().verb}</button></div>`;
   if(!st)return h+'<div class="skel" style="height:96px"></div><div class="skel" style="height:220px"></div>';
   if(st.error)return h+`<div class="card">Статистика не загрузилась: ${esc(st.error)}</div>`;
   const done=st.decided||0,all=Math.max(1,(st.decided||0)+(st.pending||0));
   h+=`<div class="kpis">
-   <div class="kpi"><div class="l">${ic('folder')}Всего файлов в архиве</div><div class="v">${fmtN(st.total_files)}</div><div class="s">документов ${fmtN(st.docs)} · фото ${fmtN(st.photos)}</div></div>
-   <div class="kpi"><div class="l">${ic('spark')}Разобрано ИИ</div><div class="v">${fmtN(st.analyzed)}</div><div class="s">есть предложение имени и папки</div></div>
-   <div class="kpi"><div class="l">${ic('check')}Решено вами</div><div class="v">${fmtN(st.decided)}</div><div class="s">${Math.round(done/all*100)}% от разобранного</div></div>
+   <div class="kpi"><div class="l">${ic('folder')}Всего файлов в архиве</div><div class="v">${fmtN(st.total_files)}</div><div class="s">во всех дисках индекса</div></div>
+   <div class="kpi"><div class="l">${ic('spark')}Разобрано ИИ</div><div class="v">${fmtN(st.analyzed)}</div><div class="s">документов ${fmtN(st.docs)} · фото ${fmtN(st.photos)}</div></div>
+   <div class="kpi"><div class="l">${ic('check')}Решено вами</div><div class="v">${fmtN(st.decided)}</div><div class="s">${Math.round(done/all*100)}% от разобранного${st.deferred?` · отложено ${fmtN(st.deferred)}`:''}${st.named?` · только имя: ${fmtN(st.named)}`:''}</div></div>
    <div class="kpi"><div class="l">${ic('arrow')}Перенесено</div><div class="v">${fmtN(st.moved)}</div><div class="s">с журналом и откатом</div></div>
    <div class="kpi"><div class="l">${ic('box')}Ещё в «Разобрать»</div><div class="v">${fmtN(st.unsorted_left)}</div><div class="s">файлов в папках разбора</div></div></div>
    <div style="margin:14px 0 2px" class="prog" title="Решено ${done} из ${all}"><i style="width:${(done/all*100).toFixed(1)}%"></i></div>
@@ -681,13 +739,13 @@ function v_overview(){
   const conf=st.confidence||{};const ord=['95–100','80–94','60–79','< 60','нет'];
   const days=(st.per_day||[]);const yrs=(st.years||[]).filter(y=>+y[0]>=2005);
   h+=`<div class="grid2" style="margin-top:22px">
-   <div class="card"><h3>Переносы за 30 дней <span class="muted">всего ${fmtN(days.reduce((a,d)=>a+d[1],0))}</span></h3>${barChart(days,d=>{const p=d.split('-');return p[2]+'.'+p[1]})}</div>
+   <div class="card"><h3>Действия с файлами за 30 дней <span class="muted">переносы, карантин, откаты · ${fmtN(days.reduce((a,d)=>a+d[1],0))}</span></h3>${barChart(days,d=>{const p=d.split('-');return p[2]+'.'+p[1]})}</div>
    <div class="card"><h3>Файлы по году изменения <span class="muted">старые и новые</span></h3>${barChart(yrs,y=>"'"+String(y).slice(2),true)}</div>
    <div class="card"><h3>Уверенность нерешённых <span class="muted">после проверки кодом</span></h3>${hbars(ord.filter(k=>conf[k]).map(k=>[k==='нет'?'без оценки':k+'%',conf[k]]))}</div>
    <div class="card"><h3>Диски <span class="muted">файлов</span></h3>${hbars((st.drives||[]).slice(0,8))}</div></div>
    <div class="grid2" style="margin-top:12px">
    <div class="card"><h3>${ic('image')}Фото по времени съёмки</h3><div class="muted">Групп одного события: <b>${fmtN(st.photo_groups)}</b>. Фото, которые модель отнесла не туда, куда остальные этого часа: <b>${fmtN(st.photo_dissent)}</b>.</div><button class="btn sm" style="margin-top:10px" data-go="photos">Открыть фото</button></div>
-   <div class="card"><h3>${ic('spark')}Уроки из ваших правок</h3><div class="muted">Правил, которые ИИ вывел из ваших ручных исправлений: <b>${fmtN(st.lessons)}</b>. Их можно выключить по одному.</div><button class="btn sm" style="margin-top:10px" data-go="lessons">Открыть уроки</button></div></div>`;
+   <div class="card"><h3>${ic('spark')}Уроки из ваших правок</h3><div class="muted">Правил, которые ИИ вывел из ваших ручных исправлений: <b>${fmtN(st.lessons_total??st.lessons)}</b>, включено <b>${fmtN(st.lessons)}</b>. Неверные можно выключить по одному.</div><button class="btn sm" style="margin-top:10px" data-go="lessons">Открыть уроки</button></div></div>`;
   return h;
 }
 function barChart(data,label,allLabels){
@@ -707,17 +765,26 @@ function hbars(rows){
 function v_review(){
   const c=counts();const L=LANE[S.lane]||LANES[0];
   const a=laneItems();S._list=a;
+  const np=parked().length;
   let h=`<div class="top"><div><h1>Разбор</h1></div><div class="sp"></div>
    <button class="btn ghost sm hide-m" data-a="help">${ic('key')}Клавиши</button></div>
-   <div class="tabs" role="tablist">${LANES.map(l=>`<button class="tab ${l.id===S.lane?'on':''}" role="tab" data-go="review/${l.id}">${l.t}<span class="n">${fmtN(c[l.id]||0)}</span></button>`).join('')}</div>
+   <div class="tabs" role="tablist">${LANES.map(l=>`<button class="tab ${l.id===S.lane?'on':''}" role="tab" data-go="review/${l.id}">${l.t}<span class="n">${fmtN(c[l.id]||0)}</span></button>`).join('')}${np||S.lane==='parked'?`<button class="tab ${S.lane==='parked'?'on':''}" role="tab" data-go="review/parked">${PARK.t}<span class="n">${fmtN(np)}</span></button>`:''}</div>
    <div class="tools"><div class="search">${ic('search')}<input class="inp" id="flt" placeholder="Найти по имени или папке" value="${esc(S.filter)}"></div>
-    <select class="inp" id="sort" style="width:auto;height:32px" aria-label="Сортировка">${[['pct','Сначала сомнительные'],['pct_desc','Сначала уверенные'],['folder','По папке'],['name','По имени'],['date','Новые файлы']].map(o=>`<option value="${o[0]}" ${S.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+    <select class="inp" id="sort" style="width:auto;height:32px" aria-label="Сортировка">${[['pct','Сначала сомнительные'],['pct_desc','Сначала уверенные'],['folder','По предложенной папке'],['name','По имени'],['date','Новые файлы']].map(o=>`<option value="${o[0]}" ${S.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+    <select class="inp" id="grp" style="width:auto;height:32px" aria-label="Группировка" title="Группировать файлы">${Object.entries(GRP).map(([k,v])=>`<option value="${k}" ${S.grp===k?'selected':''}>${v}</option>`).join('')}</select>
     <button class="btn sm ghost" data-a="selAll">Выбрать все</button>
-    ${S.lane==='sure'&&a.length?`<button class="btn sm pri" data-a="moveSure">${ic('bolt')}Перенести все уверенные</button>`:''}</div>
+    ${S.lane==='sure'&&a.length?`<button class="btn sm pri" data-a="moveSure">${ic('bolt')}${MV().sure}</button>`:''}</div>
    <div class="lanehint">${esc(L.d)}</div>`;
   if(S.loading)return h+'<div class="skel"></div>'.repeat(6);
   if(!a.length)return h+`<div class="empty"><div class="e">✨</div><b>${S.filter?'Ничего не нашлось':'Здесь пусто'}</b><div>${S.filter?'Попробуйте другое слово.':'Все файлы этой группы решены. Загляните в соседние вкладки.'}</div></div>`;
-  h+=`<div class="list ${S.sel.size?'selecting':''}" id="list">${a.slice(0,S.limit).map((it,i)=>rowHTML(it,i)).join('')}</div>`;
+  const gn={};if(S.grp!=='none')a.forEach(x=>{const k=gkey(x);gn[k]=(gn[k]||0)+1});
+  let prev=null,rows='';
+  a.slice(0,S.limit).forEach((it,i)=>{
+    if(S.grp!=='none'){const k=gkey(it);if(k!==prev){prev=k;const n=gn[k];
+      rows+=`<div class="lgh" data-gk="${esc(k)}"><div class="t">${ic('folder')}${k?crumbs(k,false,true):'<span class="faint">папка не выбрана</span>'}</div><span class="muted">${plural(n,'файл','файла','файлов')}</span>
+       <button class="btn sm ghost" data-a="gSel">Выбрать</button>${S.lane!=='parked'?`<button class="btn sm" data-a="gAccept">${ic('check')}Принять все ${n}</button>`:''}</div>`}}
+    rows+=rowHTML(it,i)});
+  h+=`<div class="list ${S.sel.size?'selecting':''}" id="list">${rows}</div>`;
   if(a.length>S.limit)h+=`<button class="btn more" data-a="moreRows">Показать ещё ${fmtN(Math.min(150,a.length-S.limit))} из ${fmtN(a.length-S.limit)}</button>`;
   return h;
 }
@@ -728,66 +795,92 @@ function rowHTML(it,i){
    <div class="rm" data-a="open"><div class="rold" title="${esc(cur)}">${esc(it.name)} <span class="arrow">·</span> ${esc(cur)}</div>
     <div class="rnew">${nameHTML(p.name)}</div>
     <div class="rfold">${ic('folder')}${crumbs(p.folder,p.isNew)}</div>
-    <div class="rchips">${it._edited?'<span class="chip fix">Ваша правка</span>':''}${it._choice&&it._choice!==it.rec?`<span class="chip">${esc(MODELS[it._choice]||it._choice)}</span>`:''}${chips(qOf(it))}</div></div>
+    <div class="rchips">${it.failed?`<span class="chip bad" title="${esc(it.failed.note)}">Не перенесено: ${esc(it.failed.note.slice(0,80))}</span>`:''}${it._parked?`<span class="chip">${it._parked==='leave'?'Оставлен как есть':'Отложен'}</span>`:''}${it.named?'<span class="chip ok" title="Файл уже переименован, папка ещё не выбрана">Имя принято · место под вопросом</span>':''}${it._edited?'<span class="chip fix">Ваша правка</span>':''}${it._choice&&it._choice!==it.rec?`<span class="chip">${esc(MODELS[it._choice]||it._choice)}</span>`:''}${chips(qOf(it))}</div></div>
    ${ring(p.pct)}
-   <div class="ract"><button class="ib ok" data-a="accept" title="Принять и перенести (Enter)">${ic('check')}<span>Принять</span></button><button class="ib" data-a="edit" title="Изменить имя или папку (E)">${ic('edit')}<span>Изменить</span></button><button class="ib" data-a="defer" title="Отложить (S)">${ic('clock')}<span>Позже</span></button><button class="ib" data-a="menu" title="Ещё действия" aria-label="Ещё">${ic('more')}</button></div></div>`;
+   <div class="ract"><button class="ib ok" data-a="accept" title="${MV().acc} (Enter)">${ic('check')}<span>Принять</span></button><button class="ib" data-a="edit" title="Изменить имя или папку (E)">${ic('edit')}<span>Изменить</span></button>${it._parked?`<button class="ib" data-a="unpark" title="Вернуть в разбор">${ic('undo')}<span>Вернуть</span></button>`:`<button class="ib" data-a="defer" title="Отложить (S)">${ic('clock')}<span>Позже</span></button>`}<button class="ib" data-a="menu" title="Ещё действия" aria-label="Ещё">${ic('more')}</button></div></div>`;
 }
 
 /* ---------- Фото ---------- */
 function v_photos(){
   const photos=live().filter(i=>i.step==='photo');
-  let h=`<div class="top"><div><h1>Фото</h1><p class="sub">Снимки одного часа – одно событие. Группа собирается по времени съёмки (EXIF или имя камеры), из любых папок и с любых телефонов; разрыв до ${S.settings.photo_gap_min||90} мин.</p></div></div>`;
+  let h=`<div class="top"><div><h1>Фото</h1><p class="sub">Снимки одного часа – одно событие. Группа собирается по времени съёмки (EXIF или имя камеры), из любых папок и с любых телефонов; разрыв до ${S.settings.photo_gap_min||90} мин.</p></div><div class="sp"></div><button class="btn ghost sm hide-m" data-a="help">${ic('key')}Клавиши</button></div>
+   <div class="legend"><span><i style="background:rgba(0,0,0,.45)">✓</i>папка как у остальных фото часа</span><span><i style="background:#c47f00">!</i>модель отнесла к другому событию</span><span><i style="background:var(--fix)">↺</i>уже переложено в папку большинства</span><span><i style="background:var(--good);border-radius:6px;width:auto;padding:0 4px">имя ✓</i>имя принято, место под вопросом</span></div>`;
   if(!S.groups)return h+'<div class="skel" style="height:180px"></div>';
-  const inGroup=new Set();let gh='';
+  const inGroup=new Set();let gh='';const order=[];
   for(const g of S.groups){
-    const mem=g.members.filter(m=>S.byKey.has(m.key)&&!S.byKey.get(m.key)._done);
+    const mem=g.members.filter(m=>S.byKey.has(m.key)&&!S.byKey.get(m.key)._done&&!S.byKey.get(m.key)._parked);
     if(!mem.length)continue;mem.forEach(m=>inGroup.add(m.key));
-    const dis=mem.filter(m=>!m.agree&&!m.fixed).length,fixd=mem.filter(m=>m.fixed).length;
+    const dis=mem.filter(m=>!m.agree&&!m.fixed).length,fixd=mem.filter(m=>m.fixed).length,named=mem.filter(m=>S.byKey.get(m.key).named).length;
     const d=new Date(g.start.replace(' ','T'));const ds=isNaN(d)?g.start:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-    gh+=`<div class="pgroup" data-g="${esc(g.id)}"><div class="pgh"><div class="t"><b>${esc(ds)}, ${g.start.slice(11)===g.end?'в '+esc(g.end):esc(g.start.slice(11))+'–'+esc(g.end)}</b> <span class="muted">· ${mem.length} фото</span>
+    const open=S.pgOpen[g.id];
+    gh+=`<div class="pgroup" data-g="${esc(g.id)}"><div class="pgh"><div class="t"><b>${esc(ds)}, ${g.start.slice(11)===g.end?'в '+esc(g.end):esc(g.start.slice(11))+'–'+esc(g.end)}</b> <span class="muted">· ${mem.length} фото${named?` · имён принято ${named}`:''}</span>
       <div class="muted" style="font-size:13px">${g.mixed?'<span class="chip warn">смешанная – решите сами</span> ':''}${g.share}% снимков – ${crumbs(g.winner_folder)}</div>
       ${dis?`<div style="font-size:13px;color:var(--warn);margin-top:2px">${dis} фото модель отнесла к другому событию</div>`:''}${fixd?`<div style="font-size:13px;color:var(--fix);margin-top:2px">${fixd} фото уже переложены в папку большинства – проверьте</div>`:''}</div>
-      ${dis?`<button class="btn sm" data-a="pgAlign">Как остальные (${dis})</button>`:''}<button class="btn sm pri" data-a="pgAccept">${ic('check')}Принять группу</button></div>
-      <div class="thumbs">${mem.map(m=>{const it=S.byKey.get(m.key);const cls=m.fixed?'fixd':m.agree?'agr':'dis';
-        return `<div class="th ${cls}" data-k="${esc(m.key)}" data-a="open" title="${esc(m.time)} · ${esc(prop(it).folder)}"><img loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div></div>`;
+      <button class="btn sm ghost" data-a="pgToggle" aria-expanded="${!!open}">${open?'Скрыть имена':'Показать имена'}</button>
+      ${dis?`<button class="btn sm" data-a="pgAlign">Как остальные (${dis})</button>`:''}
+      ${named<mem.length?`<button class="btn sm" data-a="pgNames" title="Переименовать фото на месте, а папку выбрать позже">${ic('text')}Принять только имена</button>`:''}
+      <button class="btn sm pri" data-a="pgAccept">${ic('check')}Принять группу</button></div>
+      <div class="thumbs">${mem.map(m=>{const it=S.byKey.get(m.key);const cls=m.fixed?'fixd':m.agree?'agr':'dis';const i=order.length;order.push(it);const p=prop(it);
+        return `<div class="th ${cls} ${it.named?'named':''} ${it.failed?'dis':''}" data-k="${esc(m.key)}" data-i="${i}" data-a="open" title="${esc(m.time)}\n${esc(p.name)}\n→ ${esc(p.folder)}${it.failed?'\nНе перенесено: '+esc(it.failed.note):''}"><img loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><button class="cbx" data-a="sel" aria-label="Выбрать">${ic('check')}</button><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div>
+      ${open?`<div class="pnames">${mem.map(m=>{const it=S.byKey.get(m.key);const p=prop(it);return `<div><span class="faint">${esc(m.time.slice(11,16))}</span><span class="rnew">${nameHTML(p.name)}<span class="faint" style="display:block">${it.named?'имя принято · ':''}${esc(p.folder)}</span></span><button class="btn sm ghost" data-a="pgEdit" data-k="${esc(m.key)}">${ic('edit')}</button></div>`}).join('')}</div>`:''}</div>`;
   }
   h+=gh||'<div class="muted" style="margin:8px 0 16px">Групп по времени съёмки нет.</div>';
   const rest=photos.filter(p=>!inGroup.has(p.key));
-  if(rest.length){h+=`<h2>Без группы по времени <span class="muted" style="font-weight:400">${rest.length}</span></h2><p class="sub">Время съёмки неизвестно (скриншоты, фото из Telegram) или снимок один в своём часе.</p><div class="list" id="list">${rest.slice(0,S.limit).map((it,i)=>rowHTML(it,i)).join('')}</div>`;S._list=rest}
-  else S._list=[];
-  return h;
+  const off=order.length;
+  if(rest.length)h+=`<h2>Без группы по времени <span class="muted" style="font-weight:400">${rest.length}</span></h2><p class="sub">Время съёмки неизвестно (скриншоты, фото из Telegram) или снимок один в своём часе.</p><div class="list ${S.sel.size?'selecting':''}" id="list">${rest.slice(0,S.limit).map((it,i)=>rowHTML(it,off+i)).join('')}</div>`;
+  S._list=order.concat(rest);
+  return `<div id="photoView" class="${S.sel.size?'selecting':''}">${h}</div>`;
 }
 
 /* ---------- Повторы ---------- */
 const DRULES={hint:'Подсказка Архивариуса',big:'Самый большой',new:'Самый новый',old:'Самый старый',sorted:'Лежит в разобранной папке',short:'Самый короткий путь'};
-function applyDupeRule(){
-  if(!S.dupes)return;
-  for(const g of S.dupes){const fs=g.files;let k=g.keep;
+function applyDupeRule(force){
+  if(!S.dupes)return 0;let kept=0;
+  for(const g of S.dupes){if(g._manual&&!force){kept++;continue}
+    const fs=g.files;let k=g.keep;
     if(S.dupeRule==='big')k=fs.reduce((a,b)=>b.size>a.size?b:a).key;
     else if(S.dupeRule==='new')k=fs.reduce((a,b)=>(b.modified||'')>(a.modified||'')?b:a).key;
     else if(S.dupeRule==='old')k=fs.reduce((a,b)=>(b.modified||'')<(a.modified||'')?b:a).key;
     else if(S.dupeRule==='sorted')k=(fs.find(f=>!/00_Разобрать|Разобрать/i.test(f.folder))||fs[0]).key;
     else if(S.dupeRule==='short')k=fs.reduce((a,b)=>curPath(b).length<curPath(a).length?b:a).key;
-    g._keep=k}
+    g._keep=k;g._manual=false}
+  return kept;
 }
+const dupeLeft=g=>g.files.filter(f=>!S.dupeGone.has(f.key)&&!(S.byKey.get(f.key)||{})._done);
+const dupeGroups=()=>(S.dupes||[]).filter(g=>dupeLeft(g).length>=2);
 function v_dupes(){
-  let h=`<div class="top"><div><h1>Повторы</h1><p class="sub">Одинаковые и почти одинаковые файлы. Выберите, какой оставить; остальные уходят в карантин (не удаляются). Как «Помощник выбора» в Duplicate Cleaner, но с подсказкой.</p></div></div>`;
+  let h=`<div class="top"><div><h1>Повторы</h1><p class="sub">Похожие фото (по виду картинки и времени). В каждой группе отметьте, какой файл оставить; остальные уходят в карантин – не удаляются и возвращаются из журнала. Нажмите на картинку, чтобы рассмотреть файл.</p></div></div>`;
   if(!S.dupes)return h+'<div class="skel" style="height:120px"></div>';
-  const gs=S.dupes.filter(g=>g.files.some(f=>!(S.byKey.get(f.key)||{})._done));
+  const gs=dupeGroups();
   if(!gs.length)return h+'<div class="empty"><div class="e">🧹</div><b>Повторов не найдено</b></div>';
-  const extra=gs.reduce((a,g)=>a+g.files.length-1,0);
-  h+=`<div class="tools"><span class="muted">Оставлять:</span><select class="inp" id="drule" style="width:auto;height:32px">${Object.entries(DRULES).map(([k,v])=>`<option value="${k}" ${S.dupeRule===k?'selected':''}>${v}</option>`).join('')}</select>
-   <span class="sp" style="flex:1"></span><button class="btn sm" data-a="dupeAll">${ic('box')}Остальные во всех группах – в карантин (${extra})</button></div>`;
-  h+=gs.map(g=>`<div class="dgroup" data-g="${esc(g.group)}"><div style="display:flex;align-items:center;gap:8px"><b>${plural(g.files.length,'файл','файла','файлов')}</b><span class="muted" style="font-size:12.5px">подсказка: ${esc(g.why)}</span><span style="flex:1"></span><button class="btn sm" data-a="dupeOne">Остальные – в карантин</button></div>
-   <div class="dfiles">${g.files.map(f=>{const it={key:f.key,name:f.name,step:/\.(jpe?g|png|heic|webp)$/i.test(f.name)?'photo':''};
-     return `<div class="dfile ${g._keep===f.key?'keep':''}" data-a="dupeKeep" data-k="${esc(f.key)}">${ficon(it)}<div class="t"><div><b>${esc(f.name)}</b></div><div class="muted" title="${esc(curPath(f))}">${esc(curPath(f))}</div><div class="faint">${fmtSize(f.size)} · ${esc((f.modified||'').slice(0,10))}${g._keep===f.key?' · <b style="color:var(--good)">оставить</b>':''}</div></div></div>`}).join('')}</div></div>`).join('');
+  const extra=gs.reduce((a,g)=>a+dupeLeft(g).filter(f=>f.key!==g._keep).length,0);
+  h+=`<div class="tools"><span class="muted">Какой оставлять:</span><select class="inp" id="drule" style="width:auto;height:32px">${Object.entries(DRULES).map(([k,v])=>`<option value="${k}" ${S.dupeRule===k?'selected':''}>${v}</option>`).join('')}</select>
+   <span class="faint" style="font-size:12px">ваш выбор в группе правило не меняет</span>
+   <span class="sp" style="flex:1"></span><button class="btn sm" data-a="dupeAll">${ic('box')}Во всех группах – лишние в карантин (${extra})</button></div>`;
+  h+=gs.map(g=>{const left=dupeLeft(g);const out=left.filter(f=>f.key!==g._keep).length;
+   return `<div class="dgroup" data-g="${esc(g.group)}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${plural(left.length,'файл','файла','файлов')}</b><span class="muted" style="font-size:12.5px">подсказка: ${esc(g.why)}${g._manual?' · выбрано вами':''}</span><span style="flex:1"></span><button class="btn sm" data-a="dupeOne" ${out?'':'disabled'}>Лишние – в карантин (${out})</button></div>
+   <div class="dfiles">${g.files.map(f=>{const gone=S.dupeGone.has(f.key)||(S.byKey.get(f.key)||{})._done;const it={key:f.key,name:f.name,step:/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name)?'photo':''};const keep=g._keep===f.key;
+     return `<div class="dfile ${keep?'keep':''} ${gone?'gone':''}" data-k="${esc(f.key)}"><span data-a="dupeView" title="Рассмотреть">${ficon(it)}</span><div class="t"><div><b style="word-break:break-word">${esc(f.name)}</b></div><div class="p">${esc(curPath(f))}</div><div class="faint">${fmtSize(f.size)} · ${esc((f.modified||'').slice(0,10))}</div></div>
+      <div class="op">${gone?'<span class="chip">убран</span>':`<button class="radio ${keep?'on':''}" data-a="dupeKeep" data-k="${esc(f.key)}" aria-pressed="${keep}">${keep?'Оставить':'Оставить этот'}</button>${keep?'':'<span class="chip warn">→ в карантин</span>'}`}
+      <button class="btn sm ghost" data-a="dupeView">${ic('eye')}Открыть</button></div></div>`}).join('')}</div></div>`}).join('');
   return h;
+}
+function dupeView(f){
+  const isImg=/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name);
+  openModal(`<div class="dlg" style="max-width:760px"><div class="dh"><b style="word-break:break-word">${esc(f.name)}</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   ${isImg?`<img class="bigprev" alt="" src="/api/thumb?key=${encodeURIComponent(f.key)}&big=1">`:'<div id="dvText"><div class="skel" style="height:160px"></div></div>'}
+   <div class="where" style="margin-top:10px"><div><b>Где лежит:</b> ${esc(curPath(f))}</div><div>${fmtSize(f.size)} · изменён ${esc((f.modified||'').slice(0,10))}</div></div></div>
+   <div class="df">${f.id&&!/^sbx|^sandbox/.test(f.id)?`<a class="btn" href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view" target="_blank" rel="noopener">${ic('link')}Открыть на Google Диске</a>`:''}<span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
+  if(!isImg)api('/api/preview?key='+encodeURIComponent(f.key)).then(d=>{const e=$('#dvText');if(e)e.innerHTML=d&&d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>'});
 }
 function fmtSize(b){b=+b||0;return b>1e6?(b/1e6).toFixed(1)+' МБ':b>1e3?Math.round(b/1e3)+' КБ':b+' Б'}
 
 /* ---------- Загрузки ---------- */
-async function loadInbox(){S.inbox=await api('/api/app/inbox');render();
-  if(S.inbox&&S.inbox.batches&&S.inbox.batches.some(b=>b.job&&!/готово|ошибка|остановлено/.test(b.job.state||''))){clearTimeout(S._inT);S._inT=setTimeout(()=>{if(S.view==='inbox')loadInbox()},3000)}}
+const RUNNING=st=>!/готово|ошибка|остановлено/.test(st||'');
+async function loadInbox(){const d=await api('/api/app/inbox');S.inbox=d;if(S.view==='inbox')softRender();
+  clearTimeout(S._inT);
+  if(d&&d.batches&&d.batches.some(b=>b.job&&RUNNING(b.job.state)))S._inT=setTimeout(()=>{if(S.view==='inbox')loadInbox()},3000)}
+function pvProp(r){const p=Object.assign({},r.proposal||{});if(r.q){p.name=r.q.name||p.name;if(r.q.folder_fix)p.folder=r.q.folder_fix;if(r.q.pct!=null)p.pct=r.q.pct}return p}
 function v_inbox(){
   const root=(S.inbox&&S.inbox.root)||S.settings.inbox_folder||'';
   let h=`<div class="top"><div><h1>Загрузки</h1><p class="sub">Перетащите файлы в любое место окна – они лягут на Диск в «${esc(root.split('/').slice(-1)[0]||'Загрузки')}», потом ИИ предложит имя и папку. С телефона – кнопка «Загрузить».</p></div></div>
@@ -798,42 +891,64 @@ function v_inbox(){
   if(S.inbox.error)return h+`<div class="card" style="margin-top:12px">Не удалось прочитать папку загрузок: ${esc(S.inbox.error)}</div>`;
   if(!S.inbox.batches.length)return h+'<div class="empty"><div class="e">📥</div>Загрузок пока нет.</div>';
   for(const b of S.inbox.batches){
-    const job=b.job;const its=b.items||[];
-    h+=`<h2>${b.external?ic('folder')+' ':''}${esc(b.batch)} <span class="muted" style="font-weight:400">· ${plural(b.external?(job.total||its.length):b.files.length,'файл','файла','файлов')}${job?' · '+esc(job.state||''):''}</span></h2>`;
-    if(b.external)h+=`<div class="faint" style="font-size:12px;margin:-4px 0 8px">Из папки ${esc(b.folder)} · эталон: ${esc(b.etalon||'архив на Google Диске')} · ${b.copy?'копирование, исходная папка не меняется':'перенос из исходной папки'}</div>`;
+    const job=b.job;const its=b.items||[];const run=job&&RUNNING(job.state);
+    const left=its.filter(r=>!r.decision||r.decision.decision==='undo');
+    h+=`<h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${b.external?ic('folder'):''}<span>${esc(b.batch)}</span> <span class="muted" style="font-weight:400;font-size:13px">${job&&job.created?esc(job.created)+' · ':''}${plural(b.external?(job.total||its.length):b.files.length,'файл','файла','файлов')}${job?' · '+esc(job.state||''):''}</span><span class="sp" style="flex:1"></span>
+      ${job&&run?`<button class="btn sm" data-a="pvStop" data-job="${esc(job.id)}">Остановить</button>`:''}${job&&/остановлено|ошибка/.test(job.state||'')?`<button class="btn sm" data-a="pvResume" data-job="${esc(job.id)}">Продолжить</button>`:''}
+      ${job&&!run&&left.length>1?`<button class="btn sm pri" data-a="pvAll" data-job="${esc(job.id)}">${ic('check')}${EX()?(b.external&&b.copy?'Скопировать':'Перенести'):'Принять'} все ${left.length}</button>`:''}</h2>`;
+    if(job&&job.note)h+=`<div class="faint" style="font-size:12px;margin:-4px 0 8px">${esc(job.note)}</div>`;
+    if(b.external)h+=`<div class="where" style="margin:-2px 0 8px"><div><b>Откуда:</b> ${esc(b.folder)}</div><div><b>Куда:</b> ${esc(b.etalon||'архив на Google Диске')} – по дереву его папок</div><div><b>Оригиналы:</b> ${b.copy?'остаются на месте (файлы копируются)':'уходят из исходной папки (файлы переносятся)'}</div></div>`;
+    else if(job)h+=`<div class="where" style="margin:-2px 0 8px"><div><b>Откуда:</b> ${esc(b.folder)}</div><div><b>Куда:</b> архив на Google Диске; файлы переносятся внутри Диска (ссылки на них сохраняются)</div></div>`;
     if(!job){h+=`<div class="card"><div class="muted" style="margin-bottom:10px">${b.files.slice(0,8).map(esc).join(', ')}${b.files.length>8?' …':''}</div><button class="btn pri" data-a="analyze" data-b="${esc(b.batch)}">${ic('spark')}Разобрать (локальный ИИ)</button></div>`;continue}
-    if(!its.length){h+=`<div class="card muted">ИИ разбирает… ${job.done||0} из ${job.total||'?'}</div>`;continue}
-    h+=`<div class="list">`+its.map(r=>{const p=Object.assign({},r.proposal||{});const d=r.decision;
-      if(r.q){p.name=r.q.name||p.name;if(r.q.folder_fix)p.folder=r.q.folder_fix;if(r.q.pct!=null)p.pct=r.q.pct}
+    if(!its.length){h+=`<div class="card muted">${run?`ИИ разбирает… ${job.done||0} из ${job.total||'?'}`:`Файлов для разбора нет${job.note?': '+esc(job.note):''}.`}</div>`;continue}
+    if(run)h+=`<div class="faint" style="font-size:12px;margin-bottom:6px">ИИ ещё разбирает: ${job.done||0} из ${job.total||'?'} – готовые можно принимать.</div>`;
+    h+=`<div class="list">`+its.map(r=>{const p=pvProp(r);const d=r.decision;const done=d&&d.decision!=='undo';const how=d&&d.exec&&d.exec.how;
+      const st=!done?'':d.exec&&d.exec.planned?['warn','Решение записано – перенос кнопкой «Перенести сейчас»']:d.exec&&d.exec.ok===false?['bad','Не выполнено: '+(d.exec.note||'')]:d.decision==='quarantine'?['ok',d.exec&&d.exec.how==='skip'?'Не берём в архив':'В карантин']:['ok',how==='copy'?'Скопировано':'Перенесено'];
       return `<div class="row" data-job="${esc(job.id)}" data-pk="${esc(r.pkey)}"><span class="cbx" aria-hidden="true" style="visibility:hidden"></span>${ficon({key:'',name:r.name})}
-       <div class="rm"><div class="rold">${esc(r.name)}</div><div class="rnew">${nameHTML(p.name||r.name)}</div><div class="rfold">${ic('folder')}${crumbs(p.folder)}</div>
-       ${p.why?`<div class="faint" style="font-size:12px;margin-top:3px">${esc(p.why)}</div>`:''}${r.q&&r.q.checks.length?`<div class="rchips">${chips(r.q)}</div>`:''}${d?`<div class="rchips"><span class="chip ${d.decision==='move'&&(d.exec||{}).ok!==false?'ok':'warn'}">${esc(DEC[d.decision]||d.decision)}${(d.exec||{}).note?': '+esc(d.exec.note):''}</span></div>`:''}</div>
-       ${ring(p.pct)}<div class="ract">${d&&d.decision!=='undo'?`<button class="ib" data-a="pvUndo" title="Отменить">${ic('undo')}<span>Отменить</span></button>`:`<button class="ib ok" data-a="pvAccept" title="Принять">${ic('check')}<span>Принять</span></button><button class="ib" data-a="pvEdit" title="Изменить">${ic('edit')}<span>Изменить</span></button>`}</div></div>`}).join('')+`</div>`;
+       <div class="rm"><div class="rold" title="${esc(r.src||r.rel||r.name)}">Оригинал: ${esc(r.rel||r.name)}</div><div class="rnew">${nameHTML(p.name||r.name)}</div><div class="rfold">${ic('folder')}${crumbs(done&&d.exec&&d.exec.to?d.exec.to.split('/').slice(0,-1).join('/'):p.folder)}</div>
+       ${p.why?`<div class="faint" style="font-size:12px;margin-top:3px">${esc(p.why)}</div>`:''}${r.q&&r.q.checks.length&&!done?`<div class="rchips">${chips(r.q)}</div>`:''}${st?`<div class="rchips"><span class="chip ${st[0]}">${esc(st[1])}</span></div>`:''}</div>
+       ${ring(p.pct)}<div class="ract">${done?`<button class="ib" data-a="pvUndo" title="Отменить">${ic('undo')}<span>Отменить</span></button>`:`<button class="ib ok" data-a="pvAccept" title="${EX()?'Принять и выполнить':'Принять (перенос – позже)'}">${ic('check')}<span>Принять</span></button><button class="ib" data-a="pvEdit" title="Изменить">${ic('edit')}<span>Изменить</span></button><button class="ib" data-a="pvQuar" title="${b.external?'Не брать в архив':'В карантин'}">${ic('box')}<span>${b.external?'Не брать':'Карантин'}</span></button>`}</div></div>`}).join('')+`</div>`;
   }
   return h;
 }
 
 /* ---------- Журнал ---------- */
 function v_journal(){
-  let h=`<div class="top"><div><h1>Журнал и откат</h1><p class="sub">Каждое действие с файлом записано. «Отменить» возвращает файл на прежнее место с прежним именем. Ничего не удаляется: «карантин» – это папка.</p></div><div class="sp"></div><button class="btn" data-a="reloadJournal">${ic('history')}Обновить</button></div>`;
+  let h=`<div class="top"><div><h1>Журнал и откат</h1><p class="sub">Все действия с файлами на Диске: переносы и переименования из «Разбора» и «Фото», копии и переносы из «Загрузок» и перебора папок, карантин, ярлыки. «Отменить» возвращает файл на прежнее место с прежним именем. Ничего не удаляется: «карантин» – это папка. Отложенные файлы – в «Разбор → Отложенные».</p></div><div class="sp"></div><button class="btn" data-a="reloadJournal">${ic('history')}Обновить</button></div>`;
+  h+=pendBanner();
   if(!S.journal)return h+'<div class="skel" style="height:200px"></div>';
   if(!S.journal.length)return h+'<div class="empty"><div class="e">📜</div>Журнал пуст.</div>';
-  const OP={move:'перенос',rename:'переименование',quarantine:'карантин',undo:'отмена',back:'возврат на место',leave:'на место'};
-  h+=`<table class="tbl"><thead><tr><th>Когда</th><th>Действие</th><th>Было</th><th class="hide-m">Стало</th><th></th></tr></thead><tbody>`+S.journal.map(j=>`<tr><td class="faint" style="white-space:nowrap">${esc((j.ts||'').replace('T',' ').slice(0,16))}</td><td>${esc(OP[j.op]||j.op||'')}</td><td class="w">${esc(j.from)}</td><td class="w hide-m">${esc(j.to)}</td>
-   <td>${j.latest?`<button class="btn sm ghost" data-a="jUndo" data-k="${esc(j.key)}">${ic('undo')}Отменить</button>`:''}</td></tr>`).join('')+`</tbody></table>`;
+  const OP={move:'перенос',rename:'переименование',quarantine:'карантин',undo:'отмена',back:'возврат на место',leave:'на место',copy:'копия в архив',shortcut:'ярлык'};
+  h+=`<table class="tbl"><thead><tr><th>Когда</th><th>Действие</th><th>Было</th><th class="hide-m">Стало</th><th></th></tr></thead><tbody>`+S.journal.map(j=>`<tr><td class="faint" style="white-space:nowrap">${esc((j.ts||'').replace('T',' ').slice(0,16))}</td><td>${esc(OP[j.op]||j.op||'')}${j.src==='private'?'<div class="faint" style="font-size:11.5px">загрузки</div>':''}</td><td class="w">${esc(j.from)}</td><td class="w hide-m">${esc(j.to)}</td>
+   <td>${j.latest?`<button class="btn sm ghost" data-a="jUndo" data-k="${esc(j.key)}" ${j.src==='private'?`data-job="${esc(j.job)}" data-pk="${esc(j.pkey)}"`:''}>${ic('undo')}Отменить</button>`:''}</td></tr>`).join('')+`</tbody></table>`;
   return h;
 }
+function pendBanner(){return S.pend&&S.pend.count?`<div class="suggest" style="margin-bottom:12px"><span class="t">${ic('clock')} Решений записано, но файлы ещё не перенесены: <b>${fmtN(S.pend.count)}</b>${EX()?'':' (настройка «Переносить сразу» выключена)'}.</span><button class="btn sm pri" data-a="execPending">Перенести сейчас</button></div>`:''}
 
 /* ---------- Уроки ---------- */
 function sortCard(){
   const et=S.sortEtalon!==null?S.sortEtalon:(S.settings.etalon||'');
+  const inf=S.sortInfo;const copy=S.settings.sort_copy!==false;const onDrive=inf&&inf.on_drive&&!et;
+  const where=!inf||!S.sortPath?'':!inf.exists?`<div class="where" style="color:var(--bad)">Папка не найдена: ${esc(S.sortPath)}</div>`
+   :`<div class="where"><div><b>${onDrive?'Папка на Google Диске':'Папка на компьютере'}</b> · файлов: ${inf.files>=5000?'5000+':fmtN(inf.files)}${S.sortRec?'':` (без подпапок: ${fmtN(inf.top_files)})`}</div>
+     <div><b>Куда лягут файлы:</b> ${et?esc(et)+' – по дереву папок этой папки':'архив на Google Диске – по дереву его папок'}</div>
+     <div><b>Оригиналы:</b> ${onDrive?'файлы переносятся и переименовываются внутри Диска (ссылки сохраняются, всё отменяется из журнала)':copy?'остаются на месте – в архив кладутся копии':'уходят из исходной папки – файлы переносятся'}</div>
+     <div><b>Когда:</b> ИИ только предлагает имя и папку; файлы трогаются, когда вы нажимаете «Принять»${EX()?'':' и потом «Перенести сейчас»'}.</div></div>`;
   return `<div class="card" style="margin-top:12px"><div style="display:flex;gap:10px;align-items:flex-start"><div class="logo" style="flex:none">${ic('folder')}</div><div style="flex:1;min-width:0">
    <b>Разобрать любую папку</b><div class="muted" style="font-size:13px;margin:2px 0 10px">Флешка, папка «от коллеги», старый архив в беспорядке: ИИ предложит каждому файлу имя и место по образцу вашего архива. Вы проверяете и принимаете как обычно.</div>
    <div class="frow"><label>Что разобрать</label><div class="pick"><input class="inp" id="sortPath" placeholder="например, D:\\Флешка\\Документы" value="${esc(S.sortPath)}"><button class="btn" data-a="fsPick" data-t="sortPath">Выбрать…</button></div></div>
-   <div class="frow"><label>Эталон архива</label><div class="pick"><input class="inp" id="sortEtalon" placeholder="пусто – архив на Google Диске" value="${esc(et)}"><button class="btn" data-a="fsPick" data-t="sortEtalon">Выбрать…</button></div>
-    <div class="faint" style="font-size:12px;margin-top:4px">По дереву папок эталона ИИ выбирает, куда положить файл. Пусто – ваш основной архив на Диске.</div></div>
-   <label class="chk"><input type="checkbox" id="sortCopy" ${S.settings.sort_copy!==false?'checked':''}> Копировать в архив, исходную папку не менять</label>
-   <div style="margin-top:10px"><button class="btn pri" data-a="sortFolder">${ic('spark')}Разобрать папку</button></div></div></div></div>`}
+   ${where}
+   <details class="more" ${S._sortMore?'open':''} id="sortMore"><summary>Ещё: куда класть, оригиналы, подпапки, модель</summary>
+    <div class="frow" style="margin-top:8px"><label>Куда класть (эталон)</label><div class="pick"><input class="inp" id="sortEtalon" placeholder="пусто – архив на Google Диске" value="${esc(et)}"><button class="btn" data-a="fsPick" data-t="sortEtalon">Выбрать…</button></div>
+     <div class="faint" style="font-size:12px;margin-top:4px">По дереву папок этой папки ИИ выбирает место, и файлы кладутся в неё. Пусто – ваш архив на Google Диске. По умолчанию берётся из «Настроек».</div></div>
+    <div class="opts"><div class="faint" style="font-size:12px">Оригиналы${onDrive?' (для папки на Google Диске – всегда перенос внутри Диска)':''}</div>
+     <label class="opt ${copy?'on':''}"><input type="radio" name="sortCopy" value="1" ${copy?'checked':''} ${onDrive?'disabled':''}><span><b>Копировать</b><small>Исходная папка не меняется, в архив кладутся копии. Безопасно для флешки и чужих папок.</small></span></label>
+     <label class="opt ${!copy?'on':''}"><input type="radio" name="sortCopy" value="0" ${!copy?'checked':''} ${onDrive?'disabled':''}><span><b>Переносить</b><small>Файлы уходят из исходной папки в архив. Отмена возвращает их обратно.</small></span></label>
+     <label class="chk"><input type="checkbox" id="sortRec" ${S.sortRec?'checked':''}> Со всеми подпапками</label>
+     <div class="frow"><label>Модель</label><select class="inp" id="sortModel" style="max-width:340px">${[['','Как в программе (Gemma, быстрее)'],['qwen3.8:27b','Qwen – внимательнее, примерно в 4 раза медленнее']].map(o=>`<option value="${o[0]}" ${S.sortModel===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+      <div class="faint" style="font-size:12px;margin-top:4px">Работает на ПК, файлы не уходят в интернет. Архивы zip, rar и 7z распаковываются, их содержимое разбирается как обычные файлы.</div></div></div>
+   </details>
+   <div style="margin-top:12px"><button class="btn pri" data-a="sortFolder">${ic('spark')}Разобрать папку</button></div></div></div></div>`}
 function fsPick(target){
   S._fsT=target;const cur=($('#'+target)||{}).value||'';
   api('/api/app/fs?path='+encodeURIComponent(cur)).then(d=>{if(d.error&&cur)api('/api/app/fs?path=').then(fsPickDraw);else fsPickDraw(d)})}
@@ -845,11 +960,13 @@ function fsPickDraw(d){
     ${d.path?`<button class="ni" data-a="fsGo" data-p="${esc(d.parent||'')}">${ic('back')}Выше</button>`:''}
     <div style="max-height:46vh;overflow:auto">${items}</div></div>
     <div class="df"><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" data-a="fsChoose" ${d.path?'':'disabled'}>Выбрать эту папку</button></div></div>`)}}
+function sortInfo(){const p=S.sortPath;if(!p){S.sortInfo=null;softRender();return}
+  api('/api/app/sort_info?path='+encodeURIComponent(p)).then(d=>{if(S.sortPath===p){S.sortInfo=d;if(S.view==='inbox')softRender()}})}
 async function sortFolder(a){
-  const path=$('#sortPath').value.trim(),et=$('#sortEtalon').value.trim(),copy=$('#sortCopy').checked;
+  const path=$('#sortPath').value.trim(),et=($('#sortEtalon')||{value:S.sortEtalon??S.settings.etalon??''}).value.trim(),copy=S.settings.sort_copy!==false;
   if(!path){toast('Укажите папку, которую разобрать','bad');return}
   S.sortPath=path;S.sortEtalon=et;a.disabled=true;a.textContent='Запускаю…';
-  const r=await api('/api/app/sort_folder',{path,etalon:et,copy});
+  const r=await api('/api/app/sort_folder',{path,etalon:et,copy,recursive:S.sortRec,model:S.sortModel});
   if(r.error){toast('Не запустилось: '+r.error,'bad');a.disabled=false;a.innerHTML=ic('spark')+'Разобрать папку';return}
   toast('Разбор начат: '+(r.folder||path));S.inbox=null;loadInbox()}
 function v_rules(){
@@ -864,6 +981,9 @@ function v_rules(){
     return h+`<div class="card"><div class="muted" style="font-size:13px;margin-bottom:8px">Пример для одного файла из разбора${P&&P.name?`: <b>${esc(P.name)}</b>`:''}${P&&P.tokens?` · около ${fmtN(P.tokens)} токенов`:''}. Сначала общая часть (правила, уроки, формат ответа), потом задание по файлу.</div>
      ${P?`<h4 class="faint">Общая часть</h4><pre class="prompt">${esc(P.system)}</pre><h4 class="faint" style="margin-top:10px">Задание по файлу</h4><pre class="prompt">${esc(P.user)}</pre>`:'<div class="skel" style="height:200px"></div>'}</div>`}
   const p=R.prompts.find(x=>x.id===S.ruleTab)||R.prompts[0];
+  if(p.draft){const d=p.draft_chars-p.chars;h+=`<div class="card" style="border-color:var(--acc);margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b>Готова новая редакция этих правил – пока не действует</b><div class="muted" style="font-size:13px">${fmtN(p.draft_chars)} знаков ≈ ${fmtN(p.draft_tokens)} токенов (сейчас ${fmtN(p.chars)}; ${d<0?'короче на '+fmtN(-d):'длиннее на '+fmtN(d)}). Что изменено и почему – в отчёте в переписке с Claude. Включите, когда согласуете: нынешние правила сохранятся в истории, их можно вернуть.</div></div>
+   <button class="btn" data-a="ruleDraftShow">${S.ruleDraftShow?'Скрыть новую редакцию':'Показать новую редакцию'}</button><button class="btn pri" data-a="ruleUseDraft" data-id="${p.id}">${ic('check')}Включить новую редакцию</button></div>
+   ${S.ruleDraftShow?`<pre class="prompt" style="margin-top:10px">${esc(p.draft)}</pre>`:''}</div>`}
   h+=`<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>${esc(p.title)}</b><span class="faint" style="font-size:12px">${esc(p.used_by)} · ${fmtN(p.chars)} знаков ≈ ${fmtN(p.tokens)} токенов · файл ${esc(p.file)}</span></div>
    <textarea class="inp prompt-ed" id="ruleText" spellcheck="false">${esc(p.text)}</textarea>
    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn pri" data-a="ruleSave" data-id="${p.id}">${ic('check')}Сохранить</button>
@@ -872,24 +992,32 @@ function v_rules(){
   return h}
 function checkVersion(force){api('/api/app/version'+(force?'?force=1':'')).then(v=>{S.version=v&&!v.error?v:(v||{});if(S.view==='settings'||S.view==='overview')softRender()})}
 function v_lessons(){
-  let h=`<div class="top"><div><h1>Уроки ИИ</h1><p class="sub">Правила, которые программа вывела из ваших ручных правок (имя, тип, метка Вх/Исх, папка). Включённые правила проверка применяет сразу, а модели получают их в подсказке. Выключите то, что выведено неверно.</p></div><div class="sp"></div><button class="btn" data-a="rebuildLessons">${ic('spark')}Пересобрать из правок</button></div>`;
+  let h=`<div class="top"><div><h1>Уроки ИИ</h1><p class="sub">Правила, которые программа вывела из ваших ручных правок (имя, тип, метка Вх/Исх, папка): правка, повторённая хотя бы дважды, становится уроком. Включённые уроки проверка применяет сразу, а модели получают их в подсказке – текст «Модель получает» ниже. Выключите то, что выведено неверно.</p></div><div class="sp"></div><button class="btn" data-a="rebuildLessons">${ic('spark')}Пересобрать из правок</button></div>`;
+  if(S.lessons&&S.lessons.length){const on=S.lessons.filter(r=>r.on!==false).length;h+=`<div class="muted" style="margin:-4px 0 10px">Всего уроков: <b>${S.lessons.length}</b>, включено: <b>${on}</b>. В подсказку модели идут первые 12 включённых.</div>`}
   if(!S.lessons)return h+'<div class="skel" style="height:160px"></div>';
   if(!S.lessons.length)return h+'<div class="empty"><div class="e">🌱</div>Пока мало правок для правил: нужно хотя бы два одинаковых исправления.</div>';
   const K={replace:'исправляет имя',cap:'снижает уверенность',hint:'подсказка модели'};
   return h+S.lessons.map(r=>`<div class="lesson"><button class="switch ${r.on!==false?'on':''}" data-a="lessonToggle" data-id="${esc(r.id)}" role="switch" aria-checked="${r.on!==false}" aria-label="Включить правило"></button>
-   <div class="t"><div><b>${esc(r.msg||r.id)}</b></div><div class="muted" style="font-size:12.5px">${esc(K[r.kind]||r.kind)} · ваших правок: ${r.count||0}${r.cap?' · потолок '+r.cap+'%':''}</div>${(r.examples||[]).length?`<div class="ex">Например: ${r.examples.slice(0,3).map(esc).join(' · ')}</div>`:''}</div></div>`).join('');
+   <div class="t"><div><b>${esc(r.msg||r.id)}</b></div><div class="muted" style="font-size:12.5px">${esc(K[r.kind]||r.kind)}${r.redirect?' и предлагает папку':''} · ваших правок: ${r.count||0}${r.cap?' · потолок уверенности '+r.cap+'%':''}</div>
+   ${r.ai?`<div class="ex"><span class="faint">Модель получает:</span> ${esc(r.ai)}</div>`:''}${(r.examples||[]).length?`<div class="ex">Например: ${r.examples.slice(0,3).map(esc).join(' · ')}</div>`:''}</div></div>`).join('');
 }
 
 /* ---------- Ярлыки ---------- */
+function driveLink(id){return id&&!/^sbx|^sandbox/.test(id)?`https://drive.google.com/file/d/${encodeURIComponent(id)}/view`:''}
 function v_shortcuts(){
   const st=S.settings;
-  let h=`<div class="top"><div><h1>Ярлыки во «Входящие» и «Исходящие»</h1><p class="sub">Для каждого документа с меткой Вх или Исх создаётся настоящий ярлык Google Диска в папке «Документы/Входящие» или «Документы/Исходящие» с подпапкой года. Исходящие с номером называются «Исх-209_…» и стоят по порядку номеров. Документы без года – в корне журнала. Оригиналы не двигаются, ярлык работает в браузере и на телефоне и не ломается при переносе файла.</p></div></div>`;
+  let h=`<div class="top"><div><h1>Ярлыки во «Входящие» и «Исходящие»</h1><p class="sub">Оригинал документа лежит в своём деле (мероприятие, учреждение, отчёты), а в «Документы/Входящие» и «Документы/Исходящие» кладётся настоящий ярлык Google Диска на него – по годам. Так журнал входящих и исходящих собирается сам. Ярлык открывается в браузере и на телефоне и не ломается, когда оригинал переносят.</p></div></div>`;
   if(!S.shortcuts)return h+'<div class="skel" style="height:160px"></div>';
   if(S.shortcuts.error)return h+`<div class="card">Не удалось составить план: ${esc(S.shortcuts.error)}</div>`;
   const pl=S.shortcuts.plan||[];const nw=pl.filter(p=>!p.exists);
-  h+=`<div class="hero"><div class="logo">${ic('link')}</div><div class="t"><b>${fmtN(nw.length)} новых ярлыков</b><div class="muted">Уже есть: ${fmtN(pl.length-nw.length)}. Порядок исходящих: ${st.journal_sort_out==='number'?'по номеру':'по дате'}.</div></div><button class="btn pri" data-a="scApply" ${nw.length?'':'disabled'}>Создать ярлыки</button></div>`;
+  h+=`<div class="hero"><div class="logo">${ic('link')}</div><div class="t"><b>${plural(nw.length,'новый ярлык','новых ярлыка','новых ярлыков')}</b><div class="muted">Уже созданы: ${fmtN(pl.length-nw.length)}. Исходящие с номером называются «Исх-209_…» и стоят ${st.journal_sort_out==='number'?'по порядку номеров':'по дате'}.</div></div><button class="btn pri" data-a="scApply" ${nw.length?'':'disabled'}>Создать ярлыки</button></div>`;
   const by={};for(const p of pl)(by[p.parent]=by[p.parent]||[]).push(p);
-  for(const [par,ps] of Object.entries(by)){h+=`<h2 style="font-size:14px">${crumbs(par,false,true)} <span class="muted" style="font-weight:400">${ps.length}</span></h2><table class="tbl"><tbody>${ps.slice(0,60).map(p=>`<tr><td class="w"><b>${esc(p.shortcut_name)}</b><div class="faint">${esc(p.file)}</div></td><td style="width:90px">${p.exists?'<span class="chip ok">есть</span>':'<span class="chip">новый</span>'}</td></tr>`).join('')}${ps.length>60?`<tr><td class="faint">… и ещё ${ps.length-60}</td><td></td></tr>`:''}</tbody></table>`}
+  for(const [par,ps] of Object.entries(by)){const all=S.scAll[par];const show=all?ps:ps.slice(0,40);
+    h+=`<h2 style="font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="faint" style="font-weight:400">Папка журнала:</span> ${crumbs(par,false,true)} <span class="muted" style="font-weight:400">${plural(ps.length,'ярлык','ярлыка','ярлыков')}</span></h2>
+     <div class="card" style="padding:4px 12px">${show.map(p=>{const lk=driveLink(p.id);return `<div class="scrow"><div><b style="word-break:break-word">${ic('link')} ${esc(p.shortcut_name)}</b></div>
+       <div class="l"><span>${p.exists?'Ярлык лежит в':'Ярлык появится в'}</span><span>${esc(p.parent)}</span><span>Ведёт на файл</span><span>${esc(p.file)}${lk?` · <a href="${lk}" target="_blank" rel="noopener">открыть оригинал</a>`:''}</span></div>
+       <div class="s">${p.exists?`<span class="chip ok" title="Создан ${esc((p.created||'').replace('T',' ').slice(0,16))}">создан</span>`:'<span class="chip">будет создан</span>'}</div></div>`}).join('')}
+     ${ps.length>show.length?`<button class="btn sm ghost" style="margin:8px 0" data-a="scMore" data-p="${esc(par)}">Показать все ${ps.length}</button>`:''}</div>`}
   if(!pl.length)h+='<div class="empty"><div class="e">🔗</div>Документов с меткой Вх или Исх вне журнала нет.</div>';
   return h;
 }
@@ -906,20 +1034,21 @@ function v_settings(){
   <div class="set"><div><b>Акцент</b></div><div class="d">Цвет кнопок и градиента.</div><div class="c swatches">${Object.entries(ACCENTS).map(([k,a])=>`<button class="sw ${L.accent===k?'on':''}" style="background:linear-gradient(135deg,${a[2]},${a[3]})" data-a="look" data-k="accent" data-v="${k}" aria-label="${k}"></button>`).join('')}</div></div>
   <div class="set"><div><b>Плотность списка</b></div><div class="d">«Плотно» – больше файлов на экране.</div><div class="c"><div class="seg">${[['comfortable','Свободно'],['compact','Плотно']].map(o=>`<button class="${L.density===o[0]?'on':''}" data-a="look" data-k="density" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
   <h2>Уверенность и проверки</h2>
-  ${num('auto_threshold','Порог «уверенных»','С этой уверенности и без замечаний файл попадает во вкладку «Уверенные» и переносится пачкой.',80,100)}
+  ${num('auto_threshold','Порог «уверенных»','С этой уверенности и без замечаний файл попадает во вкладку «Уверенные» – их можно принять пачкой.',80,100)}
   ${num('cap_year','Потолок при несовпадении года','Если год в имени не совпадает с годом папки.',30,90)}
   ${num('cap_disagree','Потолок, когда модели спорят','Gemma, Qwen и Haiku предлагают разные папки.',40,95)}
   ${tog('autofix_direction','Исправлять Вх/Исх по тексту','Если шапка, подпись или адресат ясно говорят о направлении – метка в имени исправляется сама (видно в «Почему»).')}
   ${tog('autofix_temple','Добавлять храм в отчёты благочиний','«…_из_Храм-Святителя-Николая…» вместо благочиния, если храм назван в тексте.')}
   ${num('photo_gap_min','Разрыв между фото одного события','Снимки ближе этого интервала – одна группа.',20,240,10,' мин')}
-  <h2>Перенос</h2>
-  ${tog('exec_now','Переносить сразу','Выключено – решения только записываются, перенос потом кнопкой. Включено – файл переносится на Диске сразу, с журналом и откатом.')}
+  <h2>Перенос на Диске</h2>
+  ${tog('exec_now','Переносить сразу','Включено – при «Принять» файл сразу переносится и переименовывается на Диске, с журналом и откатом. Выключено – решения только записываются (в «Разборе», «Фото» и «Загрузках»), а файлы переносятся кнопкой «Перенести сейчас» на «Обзоре».')}
   <div class="set"><div><b>Папка загрузок</b></div><div class="d">Куда кладутся файлы, перетащенные в окно или загруженные с телефона.</div><div class="c" style="min-width:280px"><input class="inp" data-settext="inbox_folder" value="${esc(s.inbox_folder||'')}"></div></div>
   <div class="set"><div><b>Порядок исходящих в журнале</b></div><div class="d">Ярлыки «Исх-209_…» по номеру или по дате.</div><div class="c"><div class="seg">${[['number','По номеру'],['date','По дате']].map(o=>`<button class="${s.journal_sort_out===o[0]?'on':''}" data-a="setVal" data-k="journal_sort_out" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
   <h2>Перебор папки и эталон</h2>
+  <div class="set"><div><b>Разобрать любую папку</b></div><div class="d">Флешка, чужая папка, старый архив: форма с выбором папки, места, оригиналов и модели – в «Загрузках».</div><div class="c"><button class="btn" data-go="inbox">${ic('folder')}Открыть</button></div></div>
   <div class="set"><div><b>Как к вам обращаться</b></div><div class="d">Имя на главной странице. Можно оставить пустым.</div><div class="c" style="min-width:200px"><input class="inp" data-settext="user_name" value="${esc(s.user_name||'')}"></div></div>
   <div class="set"><div><b>Эталон архива</b></div><div class="d">Папка, по образцу которой раскладываются файлы при переборе. Пусто – архив на Google Диске.</div><div class="c" style="min-width:280px"><div class="pick"><input class="inp" id="setEtalon" data-settext="etalon" value="${esc(s.etalon||'')}"><button class="btn" data-a="fsPick" data-t="setEtalon">Выбрать…</button></div></div></div>
-  ${tog('sort_copy','Копировать, а не переносить','При переборе чужой папки файлы копируются в архив, исходная папка остаётся как была.')}
+  ${tog('sort_copy','Копировать, а не переносить','При переборе папки с компьютера файлы копируются в архив, исходная папка остаётся как была. Для папки на самом Google Диске файлы всегда переносятся внутри Диска.')}
   <div class="set"><div><b>Главный диск архива</b></div><div class="d">Папки без названия диска считаются папками этого диска.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="main_root" value="${esc(s.main_root||'')}"></div></div>
   <h2>Обновления</h2>
   <div class="set"><div><b>Версия ${esc((S.version||{}).version||'')}</b></div><div class="d">${S.version&&S.version.newer?`Доступна <b>${esc(S.version.latest.tag)}</b> от ${esc((S.version.latest.published||'').slice(0,10))}. <a href="${esc(S.version.latest.page)}" target="_blank" rel="noopener">Что нового</a>`:S.version&&S.version.latest?'У вас последняя версия.':S.version&&S.version.error?'Не удалось проверить: '+esc(S.version.error):s.update_repo?'Проверяю…':'Укажите репозиторий на GitHub, чтобы программа сама предлагала обновления.'}</div>
@@ -949,13 +1078,16 @@ function renderPeek(){
    <div style="display:flex;gap:12px;align-items:flex-start;margin-top:6px">${ring(p.pct,true)}<div style="min-width:0;flex:1">
     <div class="pkname">${nameHTML(p.name)}</div><div class="pkfold">${ic('folder')}${crumbs(p.folder,p.isNew,true)}</div></div></div>
    ${q.changed&&!it._choice&&!it._edited?`<div class="faint" style="font-size:12px;margin-top:6px">Модель предлагала: ${esc(q.orig)}</div>`:''}
+   ${it.named?`<div class="suggest"><span class="t">${ic('check')} Имя принято${EX()?' – файл уже переименован на месте':''}. Осталось выбрать папку и нажать «Принять».</span><button class="btn sm" data-a="unname">Отменить имя</button></div>`:''}
+   ${it._parked?`<div class="suggest"><span class="t">${it._parked==='leave'?'Файл оставлен как есть.':'Файл отложен.'} Его можно принять отсюда или вернуть в разбор.</span><button class="btn sm" data-a="unpark">Вернуть в разбор</button></div>`:''}
    <div class="pkacts"><button class="btn pri" data-a="accept">${ic('check')}Принять</button><button class="btn" data-a="edit">${ic('edit')}Изменить</button>
-    <button class="btn" data-a="defer">${ic('clock')}Позже</button><button class="btn ghost" data-a="menu">${ic('more')}</button></div>
-   ${pg&&pg.fix_folder&&pg.fix_folder!==p.folder?`<div class="suggest"><span class="t">${esc(pg.code==='photo_group'?'Как другие фото этого часа:':pg.code==='year'?'Папка нужного года:':'Предлагаю папку:')} <b>${esc(pg.fix_folder)}</b>${pg.fix_folder_new?' <span class="badge">новая</span>':''}</span><button class="btn sm" data-a="useFolder" data-f="${esc(pg.fix_folder)}">Взять</button></div>`:''}
+    ${it.named?'':`<button class="btn" data-a="nameOnly" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button>`}
+    ${it._parked?'':`<button class="btn" data-a="defer">${ic('clock')}Позже</button>`}<button class="btn ghost" data-a="menu">${ic('more')}</button></div>
+   ${pg&&pg.fix_folder&&pg.fix_folder!==p.folder?`<div class="suggest"><span class="t">${esc(pg.code==='photo_group'?'Как другие фото этого часа:':pg.code==='year'?'Папка нужного года:':pg.code==='learned'?'Вы обычно переносите такие файлы сюда:':'Предлагаю папку:')} <b>${esc(pg.fix_folder)}</b>${pg.fix_folder_new?' <span class="badge">новая</span>':''}</span><button class="btn sm" data-a="useFolder" data-f="${esc(pg.fix_folder)}">Взять</button></div>`:''}
    ${pb&&pb.back_folder&&pb.back_folder!==p.folder?`<div class="suggest"><span class="t">Если модель была права – её папка: <b>${esc(pb.back_folder)}</b></span><button class="btn sm" data-a="useFolder" data-f="${esc(pb.back_folder)}">Вернуть</button></div>`:''}
    <div class="sec"><h4>Почему ${p.pct!=null?p.pct+'%':'такая оценка'}</h4><div class="why">${why.length?why.map(c=>`<div class="wl ${c.level}"><span class="ico">${LVL[c.level][0]}</span><div>${esc(c.msg)}</div>${c.cap?`<span class="cap">не выше ${c.cap}%</span>`:''}</div>`).join(''):'<div class="wl ok"><span class="ico">✓</span><div>Проверка кодом замечаний не нашла.</div></div>'}</div>${calc}</div>
    ${vs.length>1?`<div class="sec"><h4>Варианты моделей</h4><div class="vars">${vs.map(g=>{const m=g.m,v=it[m];const on=g.ms.includes(it._choice||it.rec||'final')&&!it._edited;
-     return `<button class="var ${on?'on':''}" data-a="choose" data-m="${m}"><span class="m">${esc(g.ms.map(x=>MODELS[x]||x).join(', '))}${g.ms.includes(it.rec)?' · рекомендую':''}</span><span class="vn">${esc(v.name||'—')}</span><span class="vf">${esc(v.folder||'')}</span><span class="vp">${v.pct!=null?v.pct+'%':''}</span></button>`}).join('')}</div></div>`:''}
+     return `<button class="var ${on?'on':''}" data-a="choose" data-m="${m}"><span class="m">${esc(g.ms.map(x=>MODELS[x]||x).join(', '))}${g.ms.includes(it.rec)?' · рекомендую':''}</span><span class="vn">${esc(v.name||'—')}</span><span class="vf">${esc(v.folder||'')}</span><span class="vp" title="Оценка самой модели – до проверки кодом. Кольцо вверху – после проверки.">${v.pct!=null?'модель '+v.pct+'%':''}</span></button>`}).join('')}</div></div>`:''}
    <div class="sec"><h4>Сейчас</h4><div style="font-size:13px"><div class="w" style="word-break:break-word"><b>${esc(it.name)}</b></div><div class="muted" style="word-break:break-word">${esc(cur)}</div><div class="faint">${fmtSize(it.size)}${it.modified?' · изменён '+esc(it.modified.slice(0,10)):''}</div></div></div>
    <div class="sec"><h4>${ic('eye')}Просмотр</h4><div id="pkPrev"><div class="skel" style="height:120px"></div></div></div>
    <div class="sec" id="pkSimW" hidden><h4>Похожие нерешённые</h4><div id="pkSim"></div></div>
@@ -965,8 +1097,8 @@ function renderPeek(){
     e.innerHTML=d.kind==='image'?`<img class="previmg" src="${esc(d.thumb)}" alt="">`+(d.text?`<div class="prev" style="margin-top:6px">${esc(d.text)}</div>`:''):(d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>')});
   api('/api/similar?key='+encodeURIComponent(k)+'&folder='+encodeURIComponent(p.folder)).then(d=>{if(S.peek!==k||!Array.isArray(d))return;
     const sm=d.filter(x=>S.byKey.has(x.key)&&!S.byKey.get(x.key)._done).slice(0,8);if(!sm.length)return;$('#pkSimW').hidden=false;
-    $('#pkSim').innerHTML=sm.map(x=>`<div class="sim"><div class="t"><div>${esc(x.name)}</div><div class="faint">${esc(x.why)}</div></div><button class="btn sm" data-a="simSame" data-k="${esc(x.key)}" title="Та же папка, что выбрана сейчас">Туда же</button></div>`).join('')+
-      `<button class="btn sm" style="margin-top:8px" data-a="simAll">Все ${sm.length} – туда же</button>`;S._sim=sm.map(x=>x.key)});
+    $('#pkSim').innerHTML=sm.map(x=>`<div class="sim"><div class="t"><div>${esc(x.name)}</div><div class="faint">${esc(x.why)}</div></div><button class="btn sm" data-a="simSame" data-k="${esc(x.key)}" title="Принять этот файл с его именем в ту же папку, что выбрана сейчас">${EX()?'Перенести':'Принять'} туда же</button></div>`).join('')+
+      `<button class="btn sm" style="margin-top:8px" data-a="simAll">Все ${sm.length} – туда же…</button>`;S._sim=sm.map(x=>x.key)});
   api('/api/detail?key='+encodeURIComponent(k)).then(d=>{if(S.peek!==k)return;const e=$('#pkDet');if(!e)return;
     const ms=(d.models||[]).filter(m=>m.why);e.innerHTML=ms.length?ms.map(m=>`<div class="model"><b>${esc(m.model)}</b>${m.confidence!=null?` <span class="faint">· ${esc(m.confidence)}${/\d$/.test(String(m.confidence))?'%':''}</span>`:''}<div style="white-space:pre-wrap;margin-top:2px">${esc(m.why)}</div>${m.alt?`<div class="faint">Запасная папка: ${esc(m.alt)}</div>`:''}</div>`).join(''):'<div class="faint">Пояснений нет.</div>'});
 }
@@ -975,14 +1107,14 @@ function openPeek(k){if(!S.byKey.has(k))return;const was=S.peek;S.peek=k;if(!was
 function closePeek(fromPop){if(!S.peek)return;S.peek=null;renderPeek();markRows();if(!fromPop&&isMobile()&&history.state&&history.state.peek)history.back()}
 window.addEventListener('popstate',e=>{if(S._afterPop){const r=S._afterPop;S._afterPop=null;r();return}
   if($('#modal').classList.contains('on')){closeModal();return}if(S.peek&&!(e.state&&e.state.peek))closePeek(true)});
-function markRows(){$$('#list .row').forEach(r=>{const i=+r.dataset.i;r.classList.toggle('focus',i===S.focus);r.classList.toggle('open',r.dataset.k===S.peek);r.classList.toggle('sel',S.sel.has(r.dataset.k))});
-  const l=$('#list');if(l)l.classList.toggle('selecting',S.sel.size>0)}
+function markRows(){$$('#view .row[data-i], #view .th[data-i]').forEach(r=>{const i=+r.dataset.i;r.classList.toggle('focus',i===S.focus);r.classList.toggle('open',r.dataset.k===S.peek);r.classList.toggle('sel',S.sel.has(r.dataset.k))});
+  const l=$('#list');if(l)l.classList.toggle('selecting',S.sel.size>0);const pv=$('#photoView');if(pv)pv.classList.toggle('selecting',S.sel.size>0)}
 
 /* ---------- панель выбранных ---------- */
 function renderBulk(){
   const b=$('#bulk');const n=S.sel.size;
   if(!n){b.classList.remove('on');return}
-  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('box')}Карантин</button><button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
+  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bName" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('box')}Карантин</button><button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
   b.classList.add('on');
 }
 
@@ -998,34 +1130,45 @@ async function decide(keys,decision,opts={}){
       Object.assign(b,{folder:opts.folder||p.folder,new_name:p.name,from:p.from,choice:it._edited?'manual':p.from,edited:!!it._edited});
       if(opts.folder&&opts.folder!==p.folder){b.edited=true;b.choice='manual'}
       if(opts.rename_only){b.rename_only=true;b.choice='fix_name'}}
+    if(decision==='rename'){const p=prop(it);if(!p.name){toast(`«${it.name}»: имя не предложено – нажмите «Изменить»`,'warn');continue}
+      if(it.named&&it.named.name===p.name)continue;
+      Object.assign(b,{new_name:p.name,from:p.from,choice:'fix_name',edited:!!it._edited})}
     recs.push(b)}
   if(!recs.length)return;
-  const exec=S.settings.exec_now!==false;
+  const exec=EX();
   const list=S._list||[];const firstIdx=list.findIndex(x=>x.key===recs[0].key);
-  for(const b of recs){S.byKey.get(b.key)._done=b.decision;S.sel.delete(b.key)}
-  // фокус и просмотр – на следующий файл
-  const nextKey=S.peek&&recs.some(b=>b.key===S.peek)?((list.slice(firstIdx+1).find(x=>!x._done)||list.find(x=>!x._done))||{}).key:S.peek;
+  const PARKS=['defer','leave'];const prevState=new Map(recs.map(b=>{const it=S.byKey.get(b.key);return [b.key,{named:it.named,_parked:it._parked}]}));
+  for(const b of recs){const it=S.byKey.get(b.key);S.sel.delete(b.key);
+    if(decision==='rename')it.named={name:b.new_name};else if(PARKS.includes(decision)&&S.lane!=='parked')it._parked=decision;else it._done=decision}
+  // фокус и просмотр – на следующий файл (после «Только имя» остаёмся на том же: осталось выбрать папку)
+  const gone=x=>x._done||(x._parked&&S.lane!=='parked');
+  const nextKey=decision!=='rename'&&S.peek&&recs.some(b=>b.key===S.peek)?((list.slice(firstIdx+1).find(x=>!gone(x))||list.find(x=>!gone(x)))||{}).key:S.peek;
   S.peek=nextKey||null;
   const keyset=recs.map(b=>b.key);S.undo.push(keyset);
   softRender(firstIdx);
   const r=recs.length===1?[await api('/api/decide',{...recs[0],exec})]:await api('/api/bulk',{items:recs,exec});
-  const arr=Array.isArray(r)?r:[r];
+  const arr=Array.isArray(r)?r:[r];S.pend=null;S.journal=null;S.stats=null;
   const got=new Set(arr.filter(x=>x&&x.key&&!x.error).map(x=>x.key));
   const lost=keyset.filter(k=>!got.has(k));
-  if(lost.length){lost.forEach(k=>{const it=S.byKey.get(k);if(it)it._done=false});softRender();
+  if(lost.length){lost.forEach(k=>{const it=S.byKey.get(k);if(it){it._done=false;Object.assign(it,prevState.get(k)||{})}});softRender();
     toast((arr[0]&&arr[0].error)||`Не записано: ${lost.length}`,'bad');return}
+  if(S.lane==='parked'&&PARKS.includes(decision))load(true);
   const fail=arr.filter(x=>x.exec&&x.exec.ok===false);
-  const t=(exec&&decision!=='defer'?DEC[decision]:decision==='defer'?'Отложено':'Решение записано')+(recs.length>1?`: ${recs.length}`:` – ${(recs[0].new_name||S.byKey.get(recs[0].key).name)}`);
-  toast(fail.length?`${t}. Не выполнено на Диске: ${fail.length} (${esc(fail[0].exec.note||'')})`:t,fail.length?'warn':'',()=>undo(keyset));
-  S.stats=null;
+  if(fail.length){fail.forEach(x=>{const it=S.byKey.get(x.key);if(it){it._done=false;it._parked='';if(decision==='rename')it.named=null;it.failed={note:x.exec.note||''}}});softRender()} // не вышло на Диске – файл остаётся в списке
+  arr.forEach(x=>{if(x.exec&&x.exec.ok){const it=S.byKey.get(x.key);if(it)it.failed=null}});
+  const word=decision==='defer'?'Отложено':decision==='leave'?'Оставлено как есть':decision==='rename'?(exec?'Переименовано, место – позже':'Имя принято, место – позже'):exec?DEC[decision]:'Решение записано';
+  const t=word+(recs.length>1?`: ${recs.length}`:` – ${(recs[0].new_name||S.byKey.get(recs[0].key).name)}`);
+  const num=arr.filter(x=>x.exec&&x.exec.ok&&/добавлен номер/.test(x.exec.note||''));
+  toast(fail.length?`${t}. Не выполнено на Диске: ${fail.length} (${fail[0].exec.note||''})`:t+(num.length?(num.length===1&&recs.length===1?` (${num[0].exec.note})`:`. Имя было занято у ${num.length} – добавлен номер _2, _3…`):''),fail.length?'warn':'',()=>undo(keyset));
 }
-async function undo(keys){
+async function undo(keys,msg){
   if(!keys){keys=S.undo.pop();if(!keys){toast('Нечего отменять');return}}else S.undo=S.undo.filter(u=>u!==keys);
   const r=await api('/api/bulk',{items:keys.map(k=>({key:k,decision:'undo'})),exec:true});
   if(r&&r.error){toast('Не отменилось: '+r.error,'bad');return}
-  keys.forEach(k=>{const it=S.byKey.get(k);if(it)it._done=false});S.stats=null;softRender();
+  keys.forEach(k=>{const it=S.byKey.get(k);if(it){it._done=false;it._parked='';it.named=null}});S.stats=null;S.journal=null;S.pend=null;softRender();
   const bad=(Array.isArray(r)?r:[]).filter(x=>x.exec&&x.exec.ok===false);
-  toast(bad.length?`Отменено частично: ${bad[0].exec.note||''}`:`Отменено: ${keys.length}`,bad.length?'warn':'');
+  toast(bad.length?`Отменено частично: ${bad[0].exec.note||''}`:(msg||`Отменено: ${keys.length}`),bad.length?'warn':'');
+  load(true); // файлы, решённые в прошлый раз, возвращаются в разбор
 }
 function softRender(focusIdx){
   const y=$('#main').scrollTop;render();$('#main').scrollTop=y;
@@ -1039,7 +1182,7 @@ function editDialog(it,cb){
   const p=prop(it);
   const opts=[...new Set(['final','gemma','qwen','haiku','recheck'].map(m=>it[m]&&it[m].folder).concat([(it.q||{}).folder_fix]).filter(Boolean))];
   openModal(`<div class="dlg"><div class="dh"><b>Изменить имя и папку</b><button class="ib" data-a="closeModal" aria-label="Закрыть">${ic('x')}</button></div><div class="db">
-   <div class="faint" style="font-size:12.5px;word-break:break-word">${esc(it.name)} · ${esc((it.root||'')+'/'+(it.folder||''))}</div>
+   <div class="faint" style="font-size:12.5px;word-break:break-word">${esc(it.name)}${curPath(it)?' · '+esc(curPath(it)):''}</div>
    <label class="fl" for="eName">Новое имя</label><input class="inp" id="eName" value="${esc(p.name)}" spellcheck="false" autocomplete="off">
    <div class="namepv" id="ePv">${nameHTML(p.name)}</div>
    <div class="qchips" id="eTypes"></div>
@@ -1047,7 +1190,7 @@ function editDialog(it,cb){
    <div class="ac" id="eAc"></div>
    ${opts.length?`<div class="qchips">${opts.map(f=>`<button data-f="${esc(f)}" title="${esc(f)}">${esc(f.split('/').slice(-2).join(' › '))}</button>`).join('')}</div>`:''}
    <div class="live" id="eLive"></div></div>
-   <div class="df"><button class="btn ghost" data-a="eRename" title="Оставить файл в текущей папке">Только переименовать</button><span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" data-a="eSave">Сохранить и перенести <kbd style="background:transparent;color:inherit;border-color:currentColor">Enter</kbd></button></div></div>`);
+   <div class="df"><button class="btn ghost" data-a="eRename" title="Оставить файл в текущей папке">Только переименовать</button><span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" data-a="eSave">${MV().save} <kbd style="background:transparent;color:inherit;border-color:currentColor">Enter</kbd></button></div></div>`);
   const nm=$('#eName'),fd=$('#eFold'),ac=$('#eAc');let acSel=-1;
   const check=debounce(async()=>{const r=await api(`/api/app/check?key=${encodeURIComponent(it.key)}&name=${encodeURIComponent(nm.value)}&folder=${encodeURIComponent(fd.value)}&root=${encodeURIComponent(it.root||'')}`);
     const e=$('#eLive');if(!e||r.error)return;const cs=(r.checks||[]).filter(c=>c.level!=='ok');
@@ -1093,10 +1236,10 @@ function editItem(it){const was=prop(it);editDialog(it,({name,folder,rename_only
   decide([it.key],'move',{rename_only})})}
 function folderForMany(keys){
   const it={key:keys[0],name:`${keys.length} файлов`,root:'',folder:'',q:{}};
-  openModal(`<div class="dlg"><div class="dh"><b>Перенести ${plural(keys.length,'файл','файла','файлов')} в одну папку</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+  openModal(`<div class="dlg"><div class="dh"><b>${EX()?'Перенести':'Назначить'} ${plural(keys.length,'файл','файла','файлов')} в одну папку</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
    <div class="muted" style="font-size:13px">Имена – как предложено для каждого файла. Это решение станет примером для обучения.</div>
    <label class="fl" for="mFold">Папка</label><input class="inp" id="mFold" autocomplete="off"><div class="ac" id="mAc"></div></div>
-   <div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" id="mGo">Перенести</button></div></div>`);
+   <div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" id="mGo">${MV().verb}</button></div></div>`);
   const fd=$('#mFold'),ac=$('#mAc');
   fd.addEventListener('input',async()=>{if(!S.folders){const f=await api('/api/folders');S.folders=Array.isArray(f)?f:[]}
     const qq=fd.value.toLowerCase().replace(/ё/g,'е').split(/[\s/]+/).filter(Boolean);
@@ -1141,11 +1284,12 @@ function hideMenu(){$('#menu').classList.remove('on')}
 function rowMenu(it,x,y){
   const k=it.key;const p=prop(it);
   showMenu(x,y,[
-   {id:'acc',t:'Принять и перенести',icon:'check',k:'Enter',run:()=>decide([k],'move')},
+   {id:'acc',t:MV().acc,icon:'check',k:'Enter',run:()=>decide([k],'move')},
    {id:'ed',t:'Изменить имя и папку',icon:'edit',k:'E',run:()=>editItem(it)},
-   {id:'ren',t:'Только переименовать (оставить в папке)',icon:'text',run:()=>decide([k],'move',{rename_only:true})},
+   {id:'nm',t:'Принять только имя – папку выбрать позже',icon:'text',run:()=>decide([k],'rename')},
+   {id:'ren',t:'Переименовать и оставить в этой папке насовсем',icon:'pin',run:()=>decide([k],'move',{rename_only:true})},
    {id:'op',t:'Подробности',icon:'eye',k:'Space',run:()=>openPeek(k)},'-',
-   {id:'def',t:'Отложить',icon:'clock',k:'S',run:()=>decide([k],'defer')},
+   it._parked?{id:'up',t:'Вернуть в разбор',icon:'undo',run:()=>undo([k],'Возвращено в разбор')}:{id:'def',t:'Отложить',icon:'clock',k:'S',run:()=>decide([k],'defer')},
    {id:'lv',t:'Оставить как есть',icon:'pin',k:'L',run:()=>decide([k],'leave')},
    {id:'q',t:'В карантин',icon:'box',k:'Q',danger:true,run:()=>decide([k],'quarantine')},'-',
    {id:'cp',t:'Копировать предложенное имя',icon:'copy',run:()=>{navigator.clipboard&&navigator.clipboard.writeText(p.name);toast('Имя скопировано')}},
@@ -1156,7 +1300,7 @@ function rowMenu(it,x,y){
 function palette(){
   openModal(`<div class="dlg pal"><input class="inp" id="pq" placeholder="Команда, раздел или имя файла…" autocomplete="off"><div class="res" id="pr"></div></div>`);
   const cmds=[...Object.entries(VIEWS).map(([v,t])=>({t:'Открыть: '+t,k:'раздел',run:()=>go(v)})),...LANES.map(l=>({t:'Разбор: '+l.t,k:'вкладка',run:()=>go('review/'+l.id)})),
-   {t:'Загрузить файлы',k:'действие',run:()=>$('#filepick').click()},{t:'Перенести все уверенные',k:'действие',run:moveSure},
+   {t:'Загрузить файлы',k:'действие',run:()=>$('#filepick').click()},{t:MV().sure,k:'действие',run:moveSure},
    {t:'Сменить тему',k:'вид',run:toggleTheme},{t:'Отменить последнее',k:'Z',run:()=>undo()},{t:'Горячие клавиши',k:'?',run:help},{t:'Галерея стилей',k:'вид',run:()=>open('/app/styles','_blank')}];
   let sel=0,res=[];
   const draw=()=>{const q=$('#pq').value.toLowerCase().trim();
@@ -1171,7 +1315,7 @@ function palette(){
   draw();setTimeout(()=>$('#pq').focus(),30);
 }
 function help(){openModal(`<div class="dlg"><div class="dh"><b>Горячие клавиши</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db"><table class="help">
- ${[['J / K или ↓ / ↑','следующий / предыдущий файл'],['Enter','принять и перенести'],['E','изменить имя и папку'],['Пробел','подробности'],['X','выбрать файл'],['Shift + X','выбрать все'],['S','отложить'],['L','оставить как есть'],['Q','в карантин'],['Z','отменить последнее'],['1–6','вкладки разбора'],['/','поиск в списке'],['Ctrl + K','поиск и команды'],['Esc','закрыть']].map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join('')}
+ ${[['J / K или ↓ / ↑','следующий / предыдущий файл'],['Enter',EX()?'принять и перенести':'принять (перенос – позже)'],['E','изменить имя и папку'],['Пробел','подробности'],['X','выбрать файл'],['Shift + X','выбрать все'],['S','отложить'],['L','оставить как есть'],['Q','в карантин'],['Z','отменить последнее'],['1–6','вкладки разбора'],['/','поиск в списке'],['Ctrl + K','поиск и команды'],['Esc','закрыть']].map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join('')}
  </table><p class="muted" style="font-size:13px">На телефоне: смахните карточку вправо – принять, влево – отложить. Долгое нажатие – меню.</p></div></div>`)}
 function moreSheet(){
   const it=(v,icon,t)=>`<button class="ni" data-go="${v}" style="min-height:48px;font-size:15px">${ic(icon,'l')}${t}</button>`;
@@ -1181,8 +1325,8 @@ function toggleTheme(){const d=document.documentElement.dataset.theme==='dark';s
 function go(h){closeModal().then(()=>{if(location.hash==='#/'+h)route();else location.hash='#/'+h})}
 function moveSure(){
   const a=live().filter(i=>i.lane==='sure');if(!a.length){toast('Уверенных файлов нет');return}
-  confirmDlg(`Перенести ${plural(a.length,'уверенный файл','уверенных файла','уверенных файлов')}?`,`<p class="muted" style="margin-top:0">Уверенность от ${S.settings.auto_threshold||95}% и ни одного замечания проверки. Всё записывается в журнал и отменяется одной кнопкой.</p>
-   <div class="prev" style="max-height:220px">${a.slice(0,30).map(i=>esc(prop(i).name)+'\n   → '+esc(prop(i).folder)).join('\n')}${a.length>30?'\n… и ещё '+(a.length-30):''}</div>`,`Перенести ${a.length}`,()=>decide(a.map(i=>i.key),'move'));
+  confirmDlg(`${MV().verb} ${plural(a.length,'уверенный файл','уверенных файла','уверенных файлов')}?`,`<p class="muted" style="margin-top:0">Уверенность от ${S.settings.auto_threshold||95}% и ни одного замечания проверки. ${EX()?'Всё записывается в журнал и отменяется одной кнопкой.':'Решения запишутся; перенос на Диске – потом, кнопкой «Перенести сейчас» на «Обзоре».'}</p>
+   <div class="prev" style="max-height:220px">${a.slice(0,30).map(i=>esc(prop(i).name)+'\n   → '+esc(prop(i).folder)).join('\n')}${a.length>30?'\n… и ещё '+(a.length-30):''}</div>`,`${MV().verb} ${a.length}`,()=>decide(a.map(i=>i.key),'move'));
 }
 
 /* ---------- загрузка файлов ---------- */
@@ -1210,8 +1354,12 @@ addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').classList.remo
 $('#filepick').addEventListener('change',e=>{uploadFiles(e.target.files);e.target.value=''});
 
 /* ---------- единый обработчик кликов ---------- */
+const LOCALWIN=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 document.addEventListener('click',async e=>{
   if(!e.target.closest('#menu'))hideMenu();
+  // внешние ссылки (Диск, GitHub): окно программы – с чистым профилем, поэтому открываем их в обычном браузере на этом ПК
+  const ext=e.target.closest('a[href^="https://"]');
+  if(ext&&LOCALWIN){e.preventDefault();const r=await api('/api/app/open?url='+encodeURIComponent(ext.href));if(!r||!r.ok)window.open(ext.href,'_blank','noopener');return}
   const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go);return}
   const a=e.target.closest('[data-a]');if(!a)return;
   const A=a.dataset.a;const row=a.closest('[data-k]');const it=row&&S.byKey.get(row.dataset.k);
@@ -1219,71 +1367,111 @@ document.addEventListener('click',async e=>{
    palette,help,moreSheet,closeModal,theme:toggleTheme,moveSure,
    pick:()=>$('#filepick').click(),
    closePeek:()=>closePeek(),
-   open:()=>{if(it){if(S.sel.size&&!e.target.closest('.th')){toggleSel(it.key);return}openPeek(it.key)}},
+   open:()=>{if(it){if(S.sel.size){toggleSel(it.key);return}openPeek(it.key)}},
    sel:()=>it&&toggleSel(it.key),
    selAll:()=>{(S._list||[]).slice(0,S.limit).forEach(i=>S.sel.add(i.key));markRows();renderBulk()},
    accept:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&decide([x.key],'move')},
    edit:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&editItem(x)},
    defer:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&decide([x.key],'defer')},
+   nameOnly:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&decide([x.key],'rename')},
+   unname:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&confirmDlg('Отменить принятое имя?',`<p class="muted" style="margin-top:0">${EX()?'Файл получит прежнее имя.':'Решение об имени снимется.'} Предложение ИИ останется – его можно принять заново.</p>`,'Отменить имя',()=>undo([x.key]))},
+   unpark:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&undo([x.key],'Возвращено в разбор: '+x.name)},
+   gSel:()=>{const gk=a.closest('[data-gk]').dataset.gk;(S._list||[]).filter(x=>gkey(x)===gk).forEach(x=>S.sel.add(x.key));markRows();renderBulk()},
+   gAccept:()=>{const gk=a.closest('[data-gk]').dataset.gk;const xs=(S._list||[]).filter(x=>gkey(x)===gk);const nf=xs.filter(x=>!prop(x).folder).length;
+     confirmDlg(`${MV().verb} ${plural(xs.length,'файл','файла','файлов')} из этой папки?`,`<p class="muted" style="margin-top:0">${esc(gk)}</p>${nf?`<p class="muted">У ${nf} нет предложенной папки – они останутся в списке.</p>`:''}<div class="prev" style="max-height:240px">${xs.slice(0,40).map(x=>esc(prop(x).name)+'\n   → '+esc(prop(x).folder||'папка не выбрана')).join('\n')}${xs.length>40?'\n… и ещё '+(xs.length-40):''}</div>`,`${MV().verb} ${xs.length-nf}`,()=>decide(xs.filter(x=>prop(x).folder).map(x=>x.key),'move'))},
    menu:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));if(x){const r=a.getBoundingClientRect();rowMenu(x,r.left-180,r.bottom+4)}},
    moreRows:()=>{S.limit+=150;softRender()},
    choose:()=>{const x=S.byKey.get(S.peek);if(!x)return;x._choice=a.dataset.m;delete x._name;delete x._folder;delete x._q;x._edited=false;softRender();if(changed(x))recheck(x)},
    useFolder:()=>{const x=S.byKey.get(S.peek);if(!x)return;x._name=prop(x).name;x._folder=a.dataset.f;x._edited=true;delete x._q;softRender();recheck(x);toast('Папка выбрана – проверьте и нажмите «Принять»')},
    prevItem:()=>step(-1),nextItem:()=>step(1),
    simSame:()=>{const x=S.byKey.get(a.dataset.k),me=S.byKey.get(S.peek);if(!x||!me)return;x._folder=prop(me).folder;x._edited=true;decide([x.key],'move')},
-   simAll:()=>{const me=S.byKey.get(S.peek);if(!me)return;const f=prop(me).folder;const ks=(S._sim||[]).filter(k=>S.byKey.has(k));ks.forEach(k=>{const x=S.byKey.get(k);x._folder=f;x._edited=true});decide(ks,'move')},
-   bAccept:()=>decide([...S.sel],'move'),bDefer:()=>decide([...S.sel],'defer'),bFolder:()=>folderForMany([...S.sel]),
-   bQuar:()=>confirmDlg(`В карантин ${plural(S.sel.size,'файл','файла','файлов')}?`,'<p class="muted">Файлы переедут в папку «_Карантин_Архивариус» на своём диске. Ничего не удаляется, всё отменяется из журнала.</p>','В карантин',()=>decide([...S.sel],'quarantine'),true),
+   simAll:()=>{const me=S.byKey.get(S.peek);if(!me)return;const f=prop(me).folder;const ks=(S._sim||[]).filter(k=>S.byKey.has(k)&&!S.byKey.get(k)._done);
+     confirmDlg(`${MV().verb} ${plural(ks.length,'похожий файл','похожих файла','похожих файлов')} в ту же папку?`,`<p class="muted" style="margin-top:0">Папка: <b>${esc(f)}</b>. Имена – как предложено для каждого файла.</p><div class="prev" style="max-height:200px">${ks.map(k=>esc(prop(S.byKey.get(k)).name)).join('\n')}</div>`,`${MV().verb} ${ks.length}`,()=>{ks.forEach(k=>{const x=S.byKey.get(k);x._folder=f;x._edited=true});decide(ks,'move')})},
+   bAccept:()=>decide([...S.sel],'move'),bDefer:()=>decide([...S.sel],'defer'),bFolder:()=>folderForMany([...S.sel]),bName:()=>decide([...S.sel],'rename'),
+   bQuar:()=>confirmDlg(`В карантин ${plural(S.sel.size,'файл','файла','файлов')}?`,`<p class="muted">${EX()?'Файлы переедут в папку «_Карантин_Архивариус» на своём диске.':'Решение запишется; в «_Карантин_Архивариус» файлы переедут после «Перенести сейчас».'} Ничего не удаляется, всё отменяется из журнала.</p>`,'В карантин',()=>decide([...S.sel],'quarantine'),true),
    bClear:()=>{S.sel.clear();markRows();renderBulk()},
    eSave:()=>S._modalSave&&S._modalSave(),eRename:()=>S._modalRename&&S._modalRename(),
    pgAlign:()=>{const gid=a.closest('[data-g]').dataset.g;const gr=S.groups.find(x=>x.id===gid);if(!gr)return;
      gr.members.filter(m=>!m.agree&&!m.fixed).forEach(m=>{const x=S.byKey.get(m.key);if(x){x._folder=gr.winner_folder;x._edited=true;m.agree=true;m.fixed=true}});render();toast('Папка заменена на папку большинства – проверьте и нажмите «Принять группу»')},
    pgAccept:()=>{const gid=a.closest('[data-g]').dataset.g;const gr=S.groups.find(x=>x.id===gid);if(!gr)return;
-     const ks=gr.members.map(m=>m.key).filter(k=>S.byKey.has(k)&&!S.byKey.get(k)._done);const dis=gr.members.filter(m=>!m.agree&&!m.fixed).length;
+     const ks=gr.members.map(m=>m.key).filter(k=>S.byKey.has(k)&&!S.byKey.get(k)._done&&!S.byKey.get(k)._parked);const dis=gr.members.filter(m=>!m.agree&&!m.fixed).length;
      const go2=()=>decide(ks,'move').then(()=>render());
-     dis?confirmDlg('В группе есть несогласные фото',`<p class="muted">${dis} фото модель отнесла к другому событию. Принять их как есть или сначала нажать «Как остальные»?</p>`,'Принять как есть',go2):go2()},
-   drule:()=>{},dupeKeep:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(gr){gr._keep=a.dataset.k;render()}},
-   dupeOne:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(!gr)return;const ks=gr.files.map(f=>f.key).filter(k=>k!==gr._keep);
-     confirmDlg(`В карантин ${ks.length} повтор(а)?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус», ничего не удаляется.</p>`,'В карантин',()=>dupeQuar(ks))},
-   dupeAll:()=>{const gs=S.dupes.filter(g=>g.files.some(f=>!(S.byKey.get(f.key)||{})._done));const ks=gs.flatMap(g=>g.files.map(f=>f.key).filter(k=>k!==g._keep));
-     confirmDlg(`В карантин ${plural(ks.length,'повтор','повтора','повторов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">Правило: «${esc(DRULES[S.dupeRule])}». Ничего не удаляется, всё отменяется из журнала.</p>`,'В карантин',()=>dupeQuar(ks),true)},
+     dis?confirmDlg('В группе есть несогласные фото',`<p class="muted">${dis} фото модель отнесла к другому событию. Принять их как есть или сначала нажать «Как остальные»? Можно и иначе: «Принять только имена» – папку решите позже.</p>`,'Принять как есть',go2):go2()},
+   pgToggle:()=>{const gid=a.closest('[data-g]').dataset.g;S.pgOpen[gid]=!S.pgOpen[gid];softRender()},
+   pgNames:()=>{const gid=a.closest('[data-g]').dataset.g;const gr=S.groups.find(x=>x.id===gid);if(!gr)return;
+     const xs=gr.members.map(m=>S.byKey.get(m.key)).filter(x=>x&&!x._done&&!x._parked&&!x.named);
+     confirmDlg(`Принять имена ${plural(xs.length,'фото','фото','фото')}?`,`<p class="muted" style="margin-top:0">${EX()?'Фото переименуются там, где лежат.':'Имена запишутся, переименование – кнопкой «Перенести сейчас».'} Папка останется под вопросом – группа никуда не денется, место выберете потом («Принять группу» или по одному).</p><div class="prev" style="max-height:240px">${xs.map(x=>esc(x.name)+'\n   → '+esc(prop(x).name)).join('\n')}</div>`,`Принять имена (${xs.length})`,()=>decide(xs.map(x=>x.key),'rename').then(()=>render()))},
+   pgEdit:()=>{const x=S.byKey.get(a.dataset.k);x&&editItem(x)},
+   drule:()=>{},
+   dupeKeep:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(gr){gr._keep=a.dataset.k;gr._manual=true;render()}},
+   dupeView:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);const f=gr&&gr.files.find(x=>x.key===a.closest('[data-k]').dataset.k);f&&dupeView(f)},
+   dupeOne:()=>{const gr=S.dupes.find(x=>x.group===a.closest('[data-g]').dataset.g);if(!gr)return;const ks=dupeLeft(gr).map(f=>f.key).filter(k=>k!==gr._keep);
+     confirmDlg(`В карантин ${plural(ks.length,'файл','файла','файлов')}?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}, ничего не удаляется.</p>`,'В карантин',()=>dupeQuar(ks))},
+   dupeAll:()=>{const gs=dupeGroups();const ks=gs.flatMap(g=>dupeLeft(g).map(f=>f.key).filter(k=>k!==g._keep));
+     confirmDlg(`В карантин ${plural(ks.length,'файл','файла','файлов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">В каждой группе остаётся отмеченный файл (правило «${esc(DRULES[S.dupeRule])}» или ваш выбор). Ничего не удаляется, всё отменяется из журнала.</p>`,'В карантин',()=>dupeQuar(ks),true)},
    analyze:async()=>{a.disabled=true;a.textContent='Запускаю…';const r=await api('/api/app/inbox/analyze',{batch:a.dataset.b});if(r.error)toast('Не запустилось: '+r.error,'bad');S.inbox=null;loadInbox()},
    fsPick:()=>fsPick(a.dataset.t),
    fsGo:()=>api('/api/app/fs?path='+encodeURIComponent(a.dataset.p||'')).then(d=>closeModal().then(()=>fsPickDraw(d))),
    fsChoose:()=>{const p=(S._fs||{}).path||'';closeModal().then(()=>{const el=$('#'+S._fsT);if(el){el.value=p;el.dispatchEvent(new Event('change',{bubbles:true}))}if(S._fsT==='sortPath')S.sortPath=p;if(S._fsT==='sortEtalon')S.sortEtalon=p})},
    sortFolder:()=>sortFolder(a),
-   ruleTab:()=>{S.ruleTab=a.dataset.v;if(S.ruleTab==='preview'&&!S.preview)api('/api/app/prompts/preview').then(d=>{S.preview=d;render()});render()},
-   ruleSave:async()=>{const r=await api('/api/app/prompts/save',{id:a.dataset.id,text:$('#ruleText').value});if(r.error){toast(r.error,'bad');return}toast('Правила сохранены, прежняя версия – в истории');S.rules=null;S.preview=null;render()},
+   ruleTab:()=>{const sw=()=>{S.ruleDirty=false;S.ruleTab=a.dataset.v;if(S.ruleTab==='preview'&&!S.preview)api('/api/app/prompts/preview').then(d=>{S.preview=d;render()});render()};
+     S.ruleDirty?confirmDlg('Правка не сохранена','<p class="muted" style="margin-top:0">Если перейти на другую вкладку, изменения в тексте правил пропадут.</p>','Перейти без сохранения',sw,true):sw()},
+   ruleSave:async()=>{const r=await api('/api/app/prompts/save',{id:a.dataset.id,text:$('#ruleText').value});if(r.error){toast(r.error,'bad');return}S.ruleDirty=false;toast('Правила сохранены, прежняя версия – в истории');S.rules=null;S.preview=null;render()},
+   ruleDraftShow:()=>{const t=$('#ruleText'),v=t&&t.value;S.ruleDraftShow=!S.ruleDraftShow;render();const t2=$('#ruleText');if(t2&&S.ruleDirty&&v!=null)t2.value=v},
+   ruleUseDraft:()=>confirmDlg('Включить новую редакцию правил?','<p class="muted">Модели начнут получать её со следующего разбора. Нынешний текст сохранится в истории – его можно вернуть кнопкой «Вернуть эту версию».</p>'+(S.ruleDirty?'<p><b>Несохранённые правки в окне редактора пропадут.</b></p>':''),'Включить',async()=>{const r=await api('/api/app/prompts/use_draft',{id:a.dataset.id});if(r.error){toast(r.error,'bad');return}S.ruleDirty=false;S.ruleDraftShow=false;toast('Новая редакция включена, прежняя – в истории');S.rules=null;S.preview=null;render()}),
    ruleRestore:()=>{const hid=($('#ruleHist')||{}).value;if(!hid){toast('Выберите версию в истории');return}
      confirmDlg('Вернуть эту версию правил?','<p class="muted">Текущий текст тоже сохранится в истории.</p>','Вернуть',async()=>{const r=await api('/api/app/prompts/restore',{id:a.dataset.id,hist:hid});if(r.error){toast(r.error,'bad');return}toast('Версия возвращена');S.rules=null;S.preview=null;render()})},
    checkUpdate:()=>{S.version=null;checkVersion(true);toast('Проверяю обновления…')},
    installUpdate:()=>confirmDlg('Скачать и установить новую версию?','<p class="muted">Установщик скачается с GitHub и запустится; программа перезапустится. Данные и настройки сохранятся.</p>','Установить',async()=>{const r=await api('/api/app/update/install',{});toast(r.ok?'Установщик запущен':'Не получилось: '+(r.note||''),r.ok?'':'bad')}),
-   pvAccept:()=>pvDecide(row,'move'),pvUndo:()=>pvDecide(row,'undo'),
+   pvAccept:()=>pvDecide(row,'move'),pvUndo:()=>pvDecide(row,'undo'),pvQuar:()=>pvDecide(row,'quarantine'),
+   pvStop:async()=>{await api('/api/private/stop',{job:a.dataset.job});toast('Разбор остановится после текущего файла');loadInbox()},
+   pvResume:async()=>{const r=await api('/api/private/resume',{job:a.dataset.job});if(r.error)toast('Не продолжилось: '+r.error,'bad');loadInbox()},
+   pvAll:()=>{const b=S.inbox.batches.find(x=>x.job&&x.job.id===a.dataset.job);if(!b)return;const its=b.items.filter(r=>(!r.decision||r.decision.decision==='undo')&&pvProp(r).folder);
+     const cp=b.external&&b.copy;const verb=EX()?(cp?'Скопировать':'Перенести'):'Принять';
+     confirmDlg(`${verb} ${plural(its.length,'файл','файла','файлов')}?`,`<p class="muted" style="margin-top:0">Имена и папки – как предложено (с исправлениями проверки). ${EX()?(cp?'Оригиналы остаются на месте.':'Всё записывается в журнал и отменяется.'):'Решения запишутся, выполнение – кнопкой «Перенести сейчас».'}</p><div class="prev" style="max-height:240px">${its.slice(0,40).map(r=>{const p=pvProp(r);return esc(p.name||r.name)+'\n   → '+esc(p.folder)}).join('\n')}${its.length>40?'\n… и ещё '+(its.length-40):''}</div>`,`${verb} ${its.length}`,async()=>{
+       const res=await api('/api/private/decide',{job:b.job.id,exec:EX(),items:its.map(r=>{const p=pvProp(r);return {pkey:r.pkey,decision:'move',name:p.name||r.name,folder:p.folder}})});
+       const arr=Array.isArray(res)?res:[];const bad=arr.filter(d=>d.error||(d.exec&&d.exec.ok===false));
+       toast(bad.length?`Готово ${arr.length-bad.length}, не получилось ${bad.length}: ${bad[0].error||bad[0].exec.note}`:`${EX()?(cp?'Скопировано':'Перенесено'):'Решений записано'}: ${arr.length}`,bad.length?'warn':'');S.pend=null;S.journal=null;loadInbox()})},
+   scMore:()=>{S.scAll[a.dataset.p]=true;softRender()},
    pvEdit:()=>{const j=row.dataset.job,pk=row.dataset.pk;const b=S.inbox.batches.find(b=>b.job&&b.job.id===j);const r=b&&b.items.find(x=>x.pkey===pk);if(!r)return;
      const p=Object.assign({},r.proposal||{});if(r.q){p.name=r.q.name||p.name;if(r.q.folder_fix)p.folder=r.q.folder_fix}
      const fake={key:'',name:r.name,root:'',folder:'',q:{},final:{name:p.name||r.name,folder:p.folder||''}};
      editDialog(fake,v=>pvDecide(row,'move',v))},
-   reloadJournal:()=>{S.journal=null;render()},
-   jUndo:()=>confirmDlg('Отменить это действие?','<p class="muted">Файл вернётся на прежнее место с прежним именем.</p>','Отменить действие',()=>undo([a.dataset.k]).then(()=>{S.journal=null;render()})),
+   reloadJournal:()=>{S.journal=null;S.pend=null;render()},
+   execPending:()=>{const n=S.pend&&S.pend.count||0;if(!n)return;confirmDlg(`Перенести ${plural(n,'файл','файла','файлов')} на Диске?`,'<p class="muted" style="margin-top:0">Выполнятся записанные решения: перенос и переименование, «только имя», карантин, решения «Загрузок». Каждое действие попадёт в журнал и отменяется.</p>',`Перенести ${n}`,async()=>{const r=await api('/api/exec_pending',{keys:S.pend.keys,private:S.pend.private||[]});const arr=Array.isArray(r)?r:[];const bad=arr.filter(x=>x.exec&&x.exec.ok===false);toast(bad.length?`Перенесено ${arr.length-bad.length}, не получилось ${bad.length}: ${bad[0].exec.note}`:`Перенесено: ${arr.length}`,bad.length?'warn':'');S.pend=null;S.journal=null;S.stats=null;load(true)})},
+   jUndo:()=>confirmDlg('Отменить это действие?','<p class="muted">Файл вернётся на прежнее место с прежним именем.</p>','Отменить действие',async()=>{
+     if(a.dataset.job){const r=await api('/api/private/decide',{job:a.dataset.job,items:[{pkey:a.dataset.pk,decision:'undo'}]});const d=Array.isArray(r)?r[0]:r;
+       toast(d&&!d.error&&!(d.exec&&d.exec.ok===false)?'Отменено':'Не отменилось: '+((d&&(d.error||(d.exec||{}).note))||''),d&&!d.error?'':'bad');S.inbox=null}
+     else await undo([a.dataset.k]);S.journal=null;render()}),
    rebuildLessons:async()=>{S.lessons=null;render();const r=await api('/api/app/lessons/rebuild',{});S.lessons=Array.isArray(r)?r:[];S.stats=null;load(true);toast('Уроки пересобраны: '+S.lessons.length)},
-   lessonToggle:async()=>{const id=a.dataset.id;const on=!a.classList.contains('on');a.classList.toggle('on',on);await api('/api/app/lessons/toggle',{id,on});const r=S.lessons.find(x=>x.id===id);if(r)r.on=on;load(true);toast(on?'Правило включено':'Правило выключено')},
+   lessonToggle:async()=>{const id=a.dataset.id;const on=!a.classList.contains('on');a.classList.toggle('on',on);await api('/api/app/lessons/toggle',{id,on});const r=S.lessons.find(x=>x.id===id);if(r)r.on=on;S.stats=null;load(true);toast(on?'Правило включено':'Правило выключено')},
    scApply:()=>{const nw=(S.shortcuts.plan||[]).filter(p=>!p.exists);
      confirmDlg(`Создать ${nw.length} ярлыков на Google Диске?`,`<p class="muted" style="margin-top:0">Ярлыки появятся в папках «Входящие» и «Исходящие» по годам. Оригиналы останутся на месте. Это изменение на Диске – его видят все, у кого есть доступ к папке. Удалить ярлыки можно в любой момент, файлы при этом не пострадают.</p>`,'Создать ярлыки',async()=>{
        toast('Создаю ярлыки…');const r=await api('/api/app/shortcuts/apply',{keys:[]});if(r.error){toast('Не получилось: '+r.error,'bad');return}
        const ok=r.filter(x=>x.ok).length,bad=r.filter(x=>!x.ok);toast(`Создано ярлыков: ${ok}`+(bad.length?`, не вышло: ${bad.length} (${bad[0].note})`:''),bad.length?'warn':'');S.shortcuts=null;render()})},
    look:()=>{setLook(a.dataset.k,a.dataset.v);render()},
-   setTog:async()=>{const k=a.dataset.k;const v=!a.classList.contains('on');a.classList.toggle('on',v);S.settings[k]=v;await api('/api/app/settings',{[k]:v});load(true)},
+   setTog:async()=>{const k=a.dataset.k;const v=!a.classList.contains('on');a.classList.toggle('on',v);S.settings[k]=v;if(k==='exec_now')S.pend=null;S.stats=null;await api('/api/app/settings',{[k]:v});load(true)},
    setVal:async()=>{S.settings[a.dataset.k]=a.dataset.v;await api('/api/app/settings',{[a.dataset.k]:a.dataset.v});render()},
   }[A];
   if(run){e.preventDefault();run()}
 });
-async function dupeQuar(ks){await decide(ks.filter(k=>S.byKey.has(k)),'quarantine');S.dupes=null;render()}
+async function dupeQuar(ks){ // повторы есть не только в разборе: решение пишется напрямую по ключу индекса
+  if(!ks.length)return;
+  const exec=EX();const r=await api('/api/bulk',{items:ks.map(k=>({key:k,decision:'quarantine'})),exec});
+  const arr=Array.isArray(r)?r:[];const ok=arr.filter(x=>x&&x.key&&!(x.exec&&x.exec.ok===false));
+  ok.forEach(x=>{S.dupeGone.add(x.key);const it=S.byKey.get(x.key);if(it)it._done='quarantine'});
+  const bad=ks.length-ok.length;S.stats=null;S.journal=null;S.pend=null;S.undo.push(ok.map(x=>x.key));
+  toast(r&&r.error?'Не получилось: '+r.error:`${exec?'В карантин':'Решение «в карантин» записано'}: ${ok.length}`+(bad?`, не вышло: ${bad}${arr.find(x=>x.exec&&x.exec.ok===false)?' ('+arr.find(x=>x.exec&&x.exec.ok===false).exec.note+')':''}`:''),bad||(r&&r.error)?'warn':'',ok.length?()=>{undo(ok.map(x=>x.key)).then(()=>{ok.forEach(x=>S.dupeGone.delete(x.key));render()})}:null);
+  render();
+}
 async function pvDecide(row,decision,v){
   const j=row.dataset.job,pk=row.dataset.pk;const b=S.inbox.batches.find(b=>b.job&&b.job.id===j);const r=b&&b.items.find(x=>x.pkey===pk);if(!r)return;
-  const p=Object.assign({},r.proposal||{});if(r.q){p.name=r.q.name||p.name;if(r.q.folder_fix)p.folder=r.q.folder_fix}
-  const res=await api('/api/private/decide',{job:j,items:[{pkey:pk,decision,name:v?v.name:(p.name||r.name),folder:v?v.folder:(p.folder||'')}]});
-  const d=Array.isArray(res)?res[0]:res;
-  if(!d||d.error)toast('Не получилось: '+((d&&d.error)||res.error),'bad');else toast(decision==='undo'?'Отменено':(d.exec&&d.exec.ok===false?'Не перенесено: '+d.exec.note:'Перенесено: '+(v?v.name:p.name||r.name)),d.exec&&d.exec.ok===false?'warn':'');
+  const p=pvProp(r);const nm=v?v.name:(p.name||r.name);
+  const res=await api('/api/private/decide',{job:j,exec:EX(),items:[{pkey:pk,decision,name:nm,folder:v?v.folder:(p.folder||'')}]});
+  const d=Array.isArray(res)?res[0]:res;S.pend=null;S.journal=null;
+  if(!d||d.error)toast('Не получилось: '+((d&&d.error)||res.error),'bad');
+  else{const ex=d.exec||{};
+    toast(decision==='undo'?'Отменено':ex.ok===false?'Не выполнено: '+ex.note:ex.planned?'Решение записано: '+nm:decision==='quarantine'?(ex.how==='skip'?'Не берём в архив: ':'В карантин: ')+r.name:(ex.how==='copy'?'Скопировано: ':'Перенесено: ')+nm,ex.ok===false?'warn':'')}
   loadInbox();
 }
 function toggleSel(k){S.sel.has(k)?S.sel.delete(k):S.sel.add(k);markRows();renderBulk()}
@@ -1294,15 +1482,23 @@ document.addEventListener('contextmenu',e=>{const row=e.target.closest('#list .r
   S.focus=+row.dataset.i;markRows();rowMenu(it,e.clientX,e.clientY)});
 document.addEventListener('input',e=>{
   if(e.target.id==='flt'){S.filter=e.target.value;S.focus=-1;const pos=e.target.selectionStart;softRender();const f=$('#flt');f.focus();f.setSelectionRange(pos,pos)}
+  if(e.target.id==='ruleText')S.ruleDirty=true;
   if(e.target.dataset.set){const k=e.target.dataset.set,v=+e.target.value;S.settings[k]=v;const o=$('#v_'+k);if(o)o.textContent=v+(k==='photo_gap_min'?' мин':'%');saveSetting(k,v)}
 });
 const saveSetting=debounce((k,v)=>api('/api/app/settings',{[k]:v}).then(()=>{S.groups=null;load(true)}),500);
 document.addEventListener('change',e=>{
   if(e.target.id==='sort'){S.sort=e.target.value;softRender()}
-  if(e.target.id==='drule'){S.dupeRule=e.target.value;applyDupeRule();render()}
+  if(e.target.id==='grp'){S.grp=e.target.value;localStorage.setItem('arh.grp',S.grp);softRender()}
+  if(e.target.id==='drule'){S.dupeRule=e.target.value;const kept=applyDupeRule();render();if(kept)toast(`Правило применено. Группы, где вы выбрали сами, не тронуты: ${kept}`)}
+  if(e.target.id==='sortPath'){S.sortPath=e.target.value.trim();sortInfo()}
+  if(e.target.id==='sortEtalon'){S.sortEtalon=e.target.value.trim();softRender()}
+  if(e.target.name==='sortCopy'){const v=e.target.value==='1';S.settings.sort_copy=v;api('/api/app/settings',{sort_copy:v});softRender()}
+  if(e.target.id==='sortRec'){S.sortRec=e.target.checked;softRender()}
+  if(e.target.id==='sortModel'){S.sortModel=e.target.value}
   if(e.target.dataset.settext){const k=e.target.dataset.settext;S.settings[k]=e.target.value;api('/api/app/settings',{[k]:e.target.value}).then(()=>toast('Сохранено'))}
 });
 
+document.addEventListener('toggle',e=>{if(e.target.id==='sortMore')S._sortMore=e.target.open},true);
 /* ---------- клавиатура ---------- */
 document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||'');

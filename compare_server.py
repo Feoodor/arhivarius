@@ -10,7 +10,7 @@ choice: gemma|qwen|haiku|recheck|final|manual|group|similar|fix_name.
 Запуск:  python compare_server.py     (страница читается заново при каждом запросе – правки видны без перезапуска)
 Прежняя версия: compare_server.py.bak-v1, compare_page.html.bak-v1.
 """
-import csv, ctypes, difflib, glob, json, os, re, subprocess, sys, threading, time, unicodedata
+import csv, ctypes, datetime, difflib, glob, json, os, re, subprocess, sys, threading, time, unicodedata
 import urllib.parse
 import step8_decide as S8
 import private_api  # вкладка «Частный разбор», живой список папок
@@ -482,8 +482,11 @@ def text_head(r, n=300):
 
 
 def make_rec(j, r):
-    rec = {"key": j["key"], "decision": j["decision"]}
-    if j["decision"] == "move":
+    rec = {"key": j["key"], "decision": j["decision"], "ts": datetime.datetime.now().isoformat(timespec="seconds")}
+    if j["decision"] == "rename":  # имя принято, место решается позже: файл переименовывается там, где лежит, и остаётся в разборе
+        rec.update(choice="fix_name", from_model=j.get("from"), edited=bool(j.get("edited")),
+                   to=(r["root"] + "/" + r["folder"].strip("/")).strip("/"), new_name=(j.get("new_name") or "").strip(), mkdir=False)
+    elif j["decision"] == "move":
         if j.get("rename_only"):  # только исправить имя, файл остаётся на месте
             rec.update(choice=j.get("choice") or "fix_name", from_model=j.get("from"), edited=False,
                        to=(r["root"] + "/" + r["folder"].strip("/")).strip("/"), new_name=j.get("new_name", ""), mkdir=False)
@@ -541,6 +544,11 @@ def live_apply(recs):
                 rec["exec"] = live_exec.apply(rec, r)
             except Exception as e:
                 rec["exec"] = {"ok": False, "note": "%s: %s" % (type(e).__name__, e)}
+            with lock:  # итог выполнения: по нему видно решения, записанные без переноса (exec_now выключен)
+                with open(os.path.join(DATA, "exec_log.jsonl"), "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"ts": datetime.datetime.now().isoformat(timespec="seconds"), "key": rec["key"],
+                                        "decision": rec.get("decision"), "ok": bool(rec["exec"].get("ok")),
+                                        "note": rec["exec"].get("note", "")}, ensure_ascii=False) + "\n")
 
 
 def save_decisions(lst):
@@ -548,7 +556,9 @@ def save_decisions(lst):
     recs, exs = [], []
     for j in lst:
         r = idx.get(j.get("key"))
-        if not r or j.get("decision") not in ("move", "leave", "defer", "quarantine", "undo"):
+        if not r or j.get("decision") not in ("move", "rename", "leave", "defer", "quarantine", "undo"):
+            continue
+        if j["decision"] == "rename" and not (j.get("new_name") or "").strip():
             continue
         if j["decision"] == "move" and not (j.get("folder") or "").strip().strip("/") and not j.get("rename_only"):
             continue
@@ -628,7 +638,7 @@ def similar(k, folder):
     me, r = item(k), st["idx"].get(k)
     if not me or not r:
         return []
-    und = {i["key"]: i for i in its if i["key"] != k and (i["key"] not in dec or dec[i["key"]]["decision"] == "undo")}
+    und = {i["key"]: i for i in its if i["key"] != k and (i["key"] not in dec or dec[i["key"]]["decision"] in ("undo", "defer", "rename"))}
     out = {}
     gf = norm_folder((me.get("gemma") or me.get("final") or {}).get("folder"))
     for i in und.values():
@@ -802,7 +812,7 @@ def preview(k):
     return {"kind": "text", "text": text[:6000]}
 
 
-def thumb(k):
+def thumb(k, big=False):
     from PIL import Image, ImageOps
     try:  # миниатюры HEIC (фото iPhone)
         import pillow_heif
@@ -813,14 +823,21 @@ def thumb(k):
     if not r:
         return None
     os.makedirs(THUMBS, exist_ok=True)
-    tp = os.path.join(THUMBS, r["id"] + ".jpg")
+    tp = os.path.join(THUMBS, r["id"] + ("_big" if big else "") + ".jpg")
     if not os.path.exists(tp):
-        if not os.path.exists(r["local"]):
+        src = r["local"]
+        if not os.path.exists(src):
+            try:  # файл уже перенесён – берём его новое место из журнала
+                import live_exec
+                src = live_exec.where(r)
+            except Exception:
+                pass
+        if not os.path.exists(src):
             return None
         try:
-            with Image.open(r["local"]) as im:
+            with Image.open(src) as im:
                 im = ImageOps.exif_transpose(im)
-                im.thumbnail((400, 400))
+                im.thumbnail((1400, 1400) if big else (400, 400))
                 im.convert("RGB").save(tp, "JPEG", quality=82)
         except Exception:
             return None
@@ -888,7 +905,7 @@ class H(BaseHTTPRequestHandler):
             elif p in ("/api/text", "/api/preview"):
                 self._json(preview(a.get("key", "")))
             elif p == "/api/thumb":
-                b = thumb(a.get("key", ""))
+                b = thumb(a.get("key", ""), big=a.get("big") == "1")
                 if b:
                     self._send(b, "image/jpeg")
                 else:
@@ -950,6 +967,13 @@ class H(BaseHTTPRequestHandler):
                 dec = decisions()
                 recs = [dict(dec[k]) for k in want if k in dec]
                 live_apply(recs)
+                import private_sort as P  # записанные решения «Загрузок» и перебора папок
+                for x in j.get("private") or []:
+                    try:
+                        d = P.run_planned(x["job"], x["pkey"])
+                    except Exception as e:
+                        d = {"pkey": x.get("pkey"), "exec": {"ok": False, "note": str(e)[:200]}}
+                    recs.append({"key": "pv:%s:%s" % (x.get("job"), x.get("pkey")), "decision": d.get("decision"), "exec": d.get("exec")})
                 self._json(recs)
             elif p == "/api/bulk":
                 recs = save_decisions(j.get("items") or [])
