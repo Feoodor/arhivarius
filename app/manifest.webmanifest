@@ -1,0 +1,19 @@
+{
+  "name": "Архивариус",
+  "short_name": "Архивариус",
+  "description": "Разбор и переименование архива на Google Диске",
+  "start_url": "/app",
+  "scope": "/app",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f74d0",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
