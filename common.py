@@ -8,7 +8,10 @@ import datetime, glob, os, re, shutil, sqlite3, tempfile
 
 DATA = _cfg.DATA  # ARH_DATA_DIR / config.json, см. config.py
 MOUNT = _cfg.MOUNT
-os.makedirs(DATA, exist_ok=True)
+# Папку данных создаём, только если это настоящий путь этой ОС: «D:\\ArchivariusData» по умолчанию на Linux стал бы
+# папкой с таким именем в текущем каталоге (К-17). На Linux задайте ARH_DATA_DIR (или data_dir в config.json).
+if not _cfg.foreign_drive(DATA):
+    os.makedirs(DATA, exist_ok=True)
 
 # Диски Google Диска: id диска → название (заполните под свой Диск)
 ROOTS = {}

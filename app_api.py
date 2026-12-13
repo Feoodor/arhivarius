@@ -11,7 +11,7 @@
   /api/app/shortcuts/plan, /apply – ярлыки Google Диска во «Входящие/ГГГГ» и «Исходящие/ГГГГ»
 Все изменения на Диске – через уже проверенные live_exec / private_sort / drive_api с журналом и отменой.
 """
-import collections, datetime, json, os, re, threading, time, unicodedata, urllib.parse
+import collections, datetime, json, os, re, subprocess, threading, time, unicodedata, urllib.parse
 
 import compare_server as C
 import quality as Q
@@ -616,15 +616,15 @@ def shortcut_plan():
     idx = C.static()["idx"]
     done = {j.get("target"): (j.get("ts") or "") for j in _jl("shortcut_actions.jsonl") if j.get("op") == "shortcut"}
     plan = []
+    last = live_exec.where_map()  # 13.12: where() на каждый файл перечитывал журналы – страница «Ярлыки» открывалась 100 с
     for k, r in idx.items():
         root = r["root"]
         jf = st["journal_folders"].get(root)
         if not jf:
             continue
-        try:
-            cur = live_exec.where(r)
-        except Exception:
-            cur = r.get("local") or ""
+        cur = last.get(k) or r.get("local") or ""
+        if live_exec.QUAR in cur:
+            continue  # удалённое в карантин ярлыка не получает
         name = os.path.basename(cur)
         m = MARK.search(unicodedata.normalize("NFC", name))
         if not m:
@@ -695,6 +695,21 @@ OPEN_HOSTS = ("https://drive.google.com/", "https://docs.google.com/", "https://
 
 
 _AI = {}
+TUNNEL_HOST = ""  # адрес программы в интернете (Cloudflare Tunnel «arhivarius»)
+
+
+def tunnel_status():
+    """Работает ли туннель: процесс cloudflared с конфигом arhivarius.yml (без сети – по списку процессов)."""
+    cfg = os.path.join(os.path.expanduser("~"), ".cloudflared", "arhivarius.yml")
+    out = {"host": TUNNEL_HOST if os.path.exists(cfg) else "", "running": False}
+    if out["host"] and os.name == "nt":
+        try:
+            o = subprocess.run(["tasklist", "/FI", "IMAGENAME eq cloudflared.exe", "/FO", "CSV", "/NH"], capture_output=True,
+                               timeout=10, creationflags=0x08000000).stdout  # байты: вывод tasklist в кодировке консоли
+            out["running"] = b"cloudflared.exe" in o.lower()
+        except Exception:
+            pass
+    return out
 
 
 def open_external(url, client):
@@ -715,13 +730,7 @@ def get(p, a, h):
         if not os.path.exists(fp):
             h._send("нет файла " + fn, "text/plain", 404)
         else:
-            b = open(fp, "rb").read()
-            h.send_response(200)
-            h.send_header("Content-Type", ct + ("; charset=utf-8" if ct.startswith(("text", "application")) else ""))
-            h.send_header("Content-Length", str(len(b)))
-            h.send_header("Cache-Control", "no-store")
-            h.end_headers()
-            h.wfile.write(b)
+            h._send(open(fp, "rb").read(), ct)  # _send сжимает gzip, если браузер умеет
         return True
     if not p.startswith("/api/app/"):
         return False
@@ -755,7 +764,8 @@ def get(p, a, h):
     elif r == "sort_info":
         h._json(sort_info(a.get("path", "")))
     elif r == "open":  # внешняя ссылка – в обычном браузере пользователя (окно программы – с чистым профилем)
-        h._json(open_external(a.get("url", ""), h.client_address[0]))
+        import web_auth
+        h._json(open_external(a.get("url", ""), "remote" if web_auth.is_remote(h) else h.client_address[0]))
     elif r == "fs":
         try:
             h._json(fs_list(a.get("path", "")))
@@ -765,6 +775,11 @@ def get(p, a, h):
         h._json(prompts())
     elif r == "prompts/preview":
         h._json(prompt_preview(a.get("key", "")))
+    elif r == "auth":
+        import web_auth
+        st = web_auth.status(h)
+        st["tunnel"] = tunnel_status()
+        h._json(st)
     elif r in ("ai", "ai/models", "ai/pull"):
         import ai_provider as AP
         try:
@@ -829,6 +844,16 @@ def post(p, h):
             h._json(app_update.install(settings().get("update_repo", "")))
         except Exception as e:
             h._json({"ok": False, "note": f"{type(e).__name__}: {e}"[:200]})
+    elif r in ("auth/set", "auth/clear"):
+        import web_auth
+        if web_auth.is_remote(h):  # пароль меняется только на самом компьютере
+            h._json({"ok": False, "error": "пароль задаётся только на компьютере с программой"})
+        else:
+            try:
+                web_auth.set_password(j.get("password")) if r == "auth/set" else web_auth.clear_password()
+                h._json({"ok": True})
+            except ValueError as e:
+                h._json({"ok": False, "error": str(e)})
     elif r.startswith("ai/"):
         import ai_provider as AP
         try:

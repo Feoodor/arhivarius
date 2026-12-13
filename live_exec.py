@@ -28,6 +28,15 @@ def where(r):
     return cur
 
 
+def where_map():
+    """То же, что where(), сразу для всех файлов: ключ → последний «to» (журналы читаются один раз)."""
+    last = {}
+    for j in _rows(os.path.join(DATA, "actions.jsonl")) + _rows(LIVE):
+        if j.get("op") in ("move", "quarantine", "back") and j.get("to"):
+            last[j.get("key")] = j["to"]
+    return last
+
+
 def moved_keys():
     st = {}
     for j in _rows(os.path.join(DATA, "actions.jsonl")) + _rows(LIVE):

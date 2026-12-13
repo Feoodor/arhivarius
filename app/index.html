@@ -588,6 +588,7 @@ async function api(path,body){
   try{
     const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j={error:t.slice(0,300)||('HTTP '+r.status)}}
+    if(r.status===401&&j&&j.login){location.href=j.login+'?next='+encodeURIComponent(location.pathname);return {error:'нужен вход'}}
     if(!r.ok&&j&&!j.error&&!Array.isArray(j))j.error='HTTP '+r.status;
     return j;
   }catch(e){return {error:'Нет связи с программой на ПК ('+e.message+')'}}
@@ -1049,6 +1050,7 @@ function v_shortcuts(){
 /* ---------- Настройки ---------- */
 function v_settings(){
   if(!S.ai&&!S._aiL){S._aiL=1;aiLoad().then(()=>{if(S.view==='settings')softRender()})}
+  if(!S.auth&&!S._auL){S._auL=1;authLoad()}
   const s=S.settings,L=look();
   const tog=(k,t,d)=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><button class="switch ${s[k]!==false&&s[k]?'on':''}" data-a="setTog" data-k="${k}" role="switch" aria-label="${esc(t)}"></button></div></div>`;
   const num=(k,t,d,min,max,step=1,suf='%')=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><input type="range" class="rng" min="${min}" max="${max}" step="${step}" value="${s[k]??''}" data-set="${k}"><b style="width:48px;text-align:right" id="v_${k}">${s[k]??''}${suf}</b></div></div>`;
@@ -1077,6 +1079,8 @@ function v_settings(){
   <div class="set"><div><b>Главный диск архива</b></div><div class="d">Папки без названия диска считаются папками этого диска.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="main_root" value="${esc(s.main_root||'')}"></div></div>
   <h2>ИИ</h2>
   <div class="set" id="setAI"><div><b>Кто разбирает файлы</b></div><div class="d" id="aiNow">${aiNowText()}</div><div class="c"><button class="btn pri" data-a="aiWizard">${ic('spark')}Настроить ИИ</button></div></div>
+  <h2>Доступ из интернета</h2>
+  <div class="set" id="setWeb"><div><b>Вход с телефона по паролю</b></div><div class="d">${webText()}</div><div class="c">${webBtns()}</div></div>
   <h2>Обновления</h2>
   <div class="set"><div><b>Версия ${esc((S.version||{}).version||'')}</b></div><div class="d">${S.version&&S.version.newer?`Доступна <b>${esc(S.version.latest.tag)}</b> от ${esc((S.version.latest.published||'').slice(0,10))}. <a href="${esc(S.version.latest.page)}" target="_blank" rel="noopener">Что нового</a>`:S.version&&S.version.latest?'У вас последняя версия.':S.version&&S.version.error?'Не удалось проверить: '+esc(S.version.error):S.version&&!S.version.repo?'Проверка обновлений выключена.':'Проверяю…'}${S.version&&S.version.newer&&!S.version.frozen?'<br><span class="faint">Эта копия запущена из рабочей папки с исходным кодом и обновляется вместе с ней – установщик нужен только для других компьютеров.</span>':''}<div id="updProg"></div></div>
    <div class="c">${S.version&&S.version.newer&&S.version.installer&&S.version.frozen?`<button class="btn pri" data-a="installUpdate">${ic('upload')}Установить</button>`:''}<button class="btn" data-a="checkUpdate">Проверить</button></div></div>
@@ -1323,6 +1327,30 @@ function rowMenu(it,x,y){
    {id:'cf',t:'Копировать путь папки',icon:'folder',run:()=>{navigator.clipboard&&navigator.clipboard.writeText(p.folder);toast('Путь скопирован')}}]);
 }
 
+/* ---------- доступ из интернета: пароль задаётся только на ПК, на телефоне – вход и выход ---------- */
+function authLoad(){return api('/api/app/auth').then(j=>{if(!j.error){S.auth=j;if(S.view==='settings')softRender()}return j})}
+function webText(){const a=S.auth;if(!a)return 'Проверяю…';const t=a.tunnel||{};
+  const addr=t.host?`Адрес: <b>https://${esc(t.host)}</b> – ${t.running?'туннель работает':'<span style="color:var(--warn)">туннель сейчас не запущен</span>'}.`:'Адрес в интернете ещё не настроен.';
+  return `${addr} ${a.set?`Пароль задан${a.sessions?`, входов с других устройств: ${a.sessions}`:''}. На этом компьютере пароль не спрашивается.`:'Пароль не задан – из интернета программа не откроется.'}${a.remote?' Вы зашли через интернет.':''}`}
+function webBtns(){const a=S.auth;if(!a)return '';
+  if(a.remote)return `<button class="btn" data-a="webLogout">Выйти на этом устройстве</button>`;
+  return `<button class="btn ${a.set?'':'pri'}" data-a="webPass">${a.set?'Сменить пароль':'Задать пароль'}</button>${a.set?`<button class="btn ghost" data-a="webClear">Закрыть доступ</button>`:''}`}
+function webPass(){
+  openModal(`<div class="dlg" style="width:min(420px,100%)"><div class="dh"><b>Пароль для входа из интернета</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <p style="margin-top:0" class="muted">Этот пароль спросит страница входа на телефоне или в чужом браузере. Не короче 8 знаков. Хранится только его зашифрованный отпечаток; новый пароль сбрасывает все прежние входы.</p>
+   <input class="inp" id="wp1" type="password" autocomplete="new-password" placeholder="Новый пароль">
+   <input class="inp" id="wp2" type="password" autocomplete="new-password" placeholder="Ещё раз" style="margin-top:8px">
+   <div id="wpErr" class="ainote" style="display:none;color:var(--bad)"></div>
+   <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn pri" id="wpGo">Сохранить</button></div></div></div>`);
+  setTimeout(()=>$('#wp1')&&$('#wp1').focus(),50);
+  const err=m=>{const b=$('#wpErr');b.style.display='block';b.textContent=m};
+  $('#wpGo').onclick=async()=>{const a=$('#wp1').value,b=$('#wp2').value;
+    if(a.length<8){err('Не короче 8 знаков');return} if(a!==b){err('Пароли не совпадают');return}
+    const r=await api('/api/app/auth/set',{password:a});$('#wp1').value=$('#wp2').value='';
+    if(!r.ok){err(r.error||'не сохранилось');return}
+    closeModal();toast('Пароль сохранён');authLoad()};
+}
+
 /* ---------- мастер «Настроить ИИ»: ИИ на компьютере (Ollama) или облачный по ключу API ---------- */
 const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)'};
 function aiNowText(){const a=S.ai;if(!a)return 'ИИ на этом компьютере (Ollama) или облачный по ключу API.';
@@ -1525,6 +1553,7 @@ document.addEventListener('click',async e=>{
   const A=a.dataset.a;const row=a.closest('[data-k]');const it=row&&S.byKey.get(row.dataset.k);
   const run={
    palette,help,moreSheet,closeModal,theme:toggleTheme,moveSure,tour:()=>tour(0),aiWizard:()=>aiWizard(),
+   webPass,webLogout:()=>api('/auth/logout',{}).then(()=>location.href='/login'),webClear:()=>confirmDlg('Закрыть доступ из интернета?','<p class="muted">Пароль удалится, все входы с телефонов сбросятся. На этом компьютере всё работает как раньше.</p>','Закрыть',async()=>{await api('/api/app/auth/clear',{});toast('Доступ из интернета закрыт');authLoad()}),
    aiBack:()=>aiWizard(1),aiRecheck:()=>aiLoad(true).then(()=>aiLocal()),aiGetOllama:()=>aiOpen('https://ollama.com/download/windows'),
    aiPullGo:()=>{const l=$('#aiLm').value,v=$('#aiLv').value;const have=(S.ai.ollama.models||[]);const q=[l,v].filter((m,i,arr)=>arr.indexOf(m)===i&&!have.includes(m));if(!q.length){toast('Эти модели уже скачаны');return}S._aiQueue=q.slice(1);api('/api/app/ai/pull',{model:q[0]}).then(()=>setTimeout(aiPullWatch,600))},
    aiUseLocal:()=>{const l=$('#aiLm').value,v=$('#aiLv').value;const have=(S.ai.ollama.models||[]);if(!have.includes(l)||!have.includes(v)){toast('Сначала скачайте модель: «Скачать выбранные модели»','warn');return}api('/api/app/ai/use',{p:'ollama',model:l,vision:v}).then(u=>{if(u.error||u.ok===false){toast(u.error||'не сохранилось','warn');return}aiLoad().then(()=>{closeModal();toast('Готово: ИИ работает на этом компьютере · '+l);if(S.view==='settings')render()})})},

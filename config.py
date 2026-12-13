@@ -15,7 +15,7 @@
   ARH_OLLAMA_URL  адрес Ollama
   ARH_SOFFICE, ARH_FONT, ARH_MM_MODEL_DIR, ARH_MM_SERVER, ARH_PADDLE_PY, ARH_DRIVEFS_DIR
 """
-import json, os
+import json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -77,6 +77,11 @@ MM_SERVER = _V["mm_server"]
 PADDLE_PY = _V["paddle_py"]
 PADDLE_CACHE = _V["paddle_cache"]
 HF_HOME = _V["hf_home"]
+
+
+def foreign_drive(path):
+    """Путь вида «D:\\…» на Linux/macOS: там это не диск, а имя папки в текущем каталоге (К-17). Такие папки не создаём."""
+    return os.name != "nt" and bool(re.match(r"^[A-Za-z]:[\\/]", str(path or "")))
 
 
 def drivefs_dir():

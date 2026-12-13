@@ -882,6 +882,12 @@ class H(BaseHTTPRequestHandler):
         b = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype if ctype.startswith("image/") else ctype + "; charset=utf-8")
+        # сжатие: список файлов – около 19 МБ, на телефоне через интернет без gzip грузился бы минуту
+        if len(b) > 4096 and not ctype.startswith("image/") and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            import gzip
+            b = gzip.compress(b, 5)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -891,6 +897,9 @@ class H(BaseHTTPRequestHandler):
         self._send(json.dumps(obj, ensure_ascii=False))
 
     def do_GET(self):
+        import web_auth  # доступ через интернет (туннель) – только после входа по паролю
+        if not web_auth.gate(self, "GET"):
+            return
         u = urllib.parse.urlparse(self.path)
         a = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         p = u.path
@@ -956,6 +965,9 @@ class H(BaseHTTPRequestHandler):
             self._send(json.dumps({"error": "%s: %s" % (type(e).__name__, e)}, ensure_ascii=False), code=500)
 
     def do_POST(self):
+        import web_auth
+        if not web_auth.gate(self, "POST"):
+            return
         try:
             import app_api
             if app_api.post(urllib.parse.urlparse(self.path).path, self):
