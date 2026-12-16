@@ -1,0 +1,309 @@
+"""Кто разбирает файлы: ИИ на этом компьютере (Ollama) или облачный по ключу API.
+
+Настройки – DATA/app_settings.json: ai_provider (ollama | openrouter | gemini), ai_model, ai_vision_model.
+Ключ API – DATA/secrets/ai_key_<провайдер>.txt (вне репозитория, в интерфейс не возвращается).
+Облачные провайдеры подключаются через совместимый с OpenAI адрес /chat/completions:
+  OpenRouter – https://openrouter.ai/api/v1 (сотни моделей, оплата по факту);
+  Google Gemini – https://generativelanguage.googleapis.com/v1beta/openai (есть бесплатный уровень).
+Функция chat_json(...) – единая точка: step8_decide.call и step13_images.call идут сюда, если выбран облачный ИИ.
+"""
+import ctypes, json, os, re, subprocess, threading, time
+import requests
+from common import DATA
+from config import OLLAMA_URL
+
+SETTINGS = os.path.join(DATA, "app_settings.json")
+SECRETS = os.path.join(DATA, "secrets")
+PROVIDERS = {
+    "openrouter": {"title": "OpenRouter", "base": "https://openrouter.ai/api/v1",
+                   "keys_url": "https://openrouter.ai/settings/keys", "credits_url": "https://openrouter.ai/settings/credits",
+                   "model": "deepseek/deepseek-v4.1-flash", "vision": "deepseek/deepseek-v4.1-flash"},
+    "gemini": {"title": "Google Gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "keys_url": "https://aistudio.google.com/apikey", "credits_url": "",
+               "model": "gemini-3.8-flash", "vision": "gemini-3.8-flash"},
+}
+# Проверенные варианты для русских документов (цены OpenRouter на декабрь 2026, $ за миллион токенов запрос/ответ).
+# Остальные модели показываются ниже, только те, что умеют отвечать по схеме.
+PICKS = {
+    "openrouter": [
+        ("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash – лучший по цене и качеству, хорошо знает русский, читает фото"),
+        ("qwen/qwen4-35b-a3b", "Qwen 4 35B – самый дешёвый из толковых, читает фото; проверьте на десятке файлов"),
+        ("z-ai/glm-5.3-flash", "GLM 5.3 Flash – дешёвый, читает фото"),
+        ("openai/gpt-6-luna", "GPT-6 Luna – надёжный, чуть дороже"),
+        ("anthropic/claude-haiku-5.5", "Claude Haiku 5.5 – аккуратный в правилах, чуть дороже"),
+        ("google/gemini-3.8-flash", "Gemini 3.8 Flash – сильный, но в 5–8 раз дороже DeepSeek"),
+    ],
+    "gemini": [
+        ("gemini-3.8-flash", "Gemini 3.8 Flash – бесплатно в пределах дневного лимита"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite – быстрее, лимит больше, качество ниже"),
+    ],
+}
+# Локальные модели (Ollama): что качать при какой видеопамяти. Имена – из библиотеки ollama.com.
+LOCAL = [  # (мин. видеопамять ГБ, модель для документов, модель для фото, размер на диске ГБ)
+    (20, "qwen3.8:27b", "gemma4:26b-a4b", 17),
+    (12, "gemma4:12b", "gemma4:12b", 8),
+    (6, "gemma4:e4b", "gemma4:e4b", 4),
+]
+
+
+def _settings():
+    try:
+        return json.load(open(SETTINGS, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def provider():
+    return _settings().get("ai_provider") or "ollama"
+
+
+def _key_path(p):
+    return os.path.join(SECRETS, f"ai_key_{p}.txt")
+
+
+def has_key(p):
+    return os.path.exists(_key_path(p))
+
+
+def save_key(p, key):
+    if p not in PROVIDERS:
+        raise ValueError("неизвестный провайдер")
+    key = (key or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_\-.:]{20,200}", key):
+        raise ValueError("ключ не похож на ключ API: скопируйте его целиком, без пробелов")
+    os.makedirs(SECRETS, exist_ok=True)
+    with open(_key_path(p), "w", encoding="utf-8") as f:
+        f.write(key)
+
+
+def forget_key(p):
+    if os.path.exists(_key_path(p)):
+        os.remove(_key_path(p))
+
+
+def _key(p):
+    try:
+        return open(_key_path(p), encoding="utf-8").read().strip()
+    except OSError:
+        raise RuntimeError(f"нет ключа API для {PROVIDERS[p]['title']}: «Настройки → Настроить ИИ»")
+
+
+def _headers(p):
+    h = {"Authorization": "Bearer " + _key(p), "Content-Type": "application/json"}
+    if p == "openrouter":
+        h.update({"X-Title": "Arhivarius"})
+    return h
+
+
+def model_for(kind="text"):
+    s, p = _settings(), provider()
+    if p == "ollama":
+        return None
+    return (s.get("ai_vision_model") if kind == "image" else s.get("ai_model")) or PROVIDERS[p]["vision" if kind == "image" else "model"]
+
+
+def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=0.2, max_tokens=1500, timeout=300):
+    """Ответ облачной модели как JSON-объект (по схеме, если провайдер умеет)."""
+    p = provider()
+    if p not in PROVIDERS:
+        raise RuntimeError("выбран ИИ на компьютере – облачный вызов не нужен")
+    content = user if not img_b64 else [{"type": "text", "text": user},
+                                        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + img_b64}}]
+    body = {"model": model_for("image" if img_b64 else kind), "temperature": temperature, "max_tokens": max_tokens,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
+    if schema:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": False, "schema": schema}}
+    else:
+        body["response_format"] = {"type": "json_object"}
+    last = None
+    for attempt in range(4):
+        try:
+            r = requests.post(PROVIDERS[p]["base"] + "/chat/completions", headers=_headers(p), json=body, timeout=timeout)
+        except requests.RequestException as e:
+            last = e
+            time.sleep(3 * (attempt + 1))
+            continue
+        if r.status_code in (429, 500, 502, 503, 504):  # лимит бесплатного уровня или сбой – подождать и повторить
+            last = RuntimeError(f"{PROVIDERS[p]['title']}: {r.status_code} {r.text[:200]}")
+            time.sleep(int(r.headers.get("retry-after") or 0) or 10 * (attempt + 1))
+            continue
+        if r.status_code == 400 and "response_format" in body and attempt == 0:  # модель не умеет схему – просим просто JSON
+            body["response_format"] = {"type": "json_object"}
+            body["messages"][0]["content"] = system + "\n\nОтвечай строго одним JSON-объектом по схеме:\n" + json.dumps(schema or {}, ensure_ascii=False)
+            continue
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"{PROVIDERS[p]['title']} не принял ключ API ({r.status_code}). Проверьте ключ в «Настроить ИИ».")
+        if r.status_code == 402:
+            raise RuntimeError("На счёте OpenRouter закончились деньги – пополните баланс.")
+        r.raise_for_status()
+        txt = (r.json()["choices"][0]["message"].get("content") or "").strip()
+        txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt)
+        try:
+            return json.loads(txt)
+        except json.JSONDecodeError as e:
+            last = e
+            m = re.search(r"\{.*\}", txt, re.S)
+            if m:
+                try:
+                    return json.loads(m.group())
+                except json.JSONDecodeError:
+                    pass
+    raise RuntimeError(f"облачный ИИ не ответил: {last}")
+
+
+def test(p, model=None):
+    """Проверка подключения: короткий запрос. Возвращает {ok, note, ms}."""
+    if p == "ollama":
+        st = ollama_status()
+        return {"ok": st["running"] and bool(st["models"]), "note": st["note"]}
+    s = _settings()
+    old = s.get("ai_provider")
+    t = time.time()
+    try:
+        r = requests.post(PROVIDERS[p]["base"] + "/chat/completions", headers=_headers(p), timeout=60, json={
+            "model": model or s.get("ai_model") or PROVIDERS[p]["model"], "max_tokens": 20,
+            "messages": [{"role": "user", "content": "Ответь одним словом: работает?"}]})
+    except requests.RequestException as e:
+        return {"ok": False, "note": "нет связи с сервисом: " + str(e)[:150]}
+    ms = int((time.time() - t) * 1000)
+    if r.status_code == 200:
+        return {"ok": True, "note": "ИИ ответил за %.1f с" % (ms / 1000), "ms": ms}
+    msg = {401: "ключ не принят", 403: "нет доступа по этому ключу", 402: "на счёте нет денег",
+           404: "такой модели нет", 429: "превышен лимит запросов – подождите минуту"}.get(r.status_code, "")
+    return {"ok": False, "note": f"ошибка {r.status_code}{': ' + msg if msg else ''} – {r.text[:160]}"}
+
+
+def models(p):
+    """Модели провайдера (живой список) с ценой за миллион токенов, рекомендуемые – первыми."""
+    out = []
+    if p == "openrouter":
+        d = requests.get(PROVIDERS[p]["base"] + "/models", timeout=30).json().get("data", [])
+        for m in d:
+            pr = m.get("pricing") or {}
+            try:
+                i, o = float(pr.get("prompt", 0)) * 1e6, float(pr.get("completion", 0)) * 1e6
+            except (TypeError, ValueError):
+                continue
+            if i <= 0 or i > 2 or ":" in m["id"] or m["id"].startswith("~"):
+                continue
+            ins = (m.get("architecture") or {}).get("input_modalities") or []
+            out.append({"id": m["id"], "name": m.get("name") or m["id"], "in": round(i, 3), "out": round(o, 3),
+                        "image": "image" in ins, "schema": "structured_outputs" in (m.get("supported_parameters") or [])})
+        out = [m for m in out if m["schema"]]
+    elif p == "gemini":
+        d = requests.get(PROVIDERS[p]["base"] + "/models", headers=_headers(p), timeout=30).json().get("data", [])
+        for m in d:
+            mid = m["id"].split("/")[-1]
+            if "gemini" in mid and not re.search(r"embed|tts|audio|live|image|veo|imagen", mid):
+                out.append({"id": mid, "name": mid, "in": None, "out": None, "image": True, "schema": True})
+        out.sort(key=lambda m: ("flash" not in m["id"], m["id"]))
+    # рекомендуемые – первыми и с пояснением, остальные – по цене
+    note = dict(PICKS.get(p, []))
+    order = [mid for mid, _ in PICKS.get(p, [])]
+    for m in out:
+        m["note"] = note.get(m["id"], "")
+    out.sort(key=lambda m: (order.index(m["id"]) if m["id"] in order else 99, (m["in"] or 0) + (m["out"] or 0) / 4))
+    return out[:80]
+
+
+def estimate(model_in, model_out, files=1000):
+    """Грубая оценка стоимости: ~15 тыс. токенов запроса и ~700 токенов ответа на документ."""
+    if model_in is None:
+        return None
+    return round(files * (15000 * model_in + 700 * model_out) / 1e6, 2)
+
+
+# ---------- компьютер и локальный ИИ ----------
+def hardware():
+    """Память и видеокарта: хватит ли сил для ИИ на этом компьютере."""
+    ram = 0
+    try:
+        class MS(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                        ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong),
+                        ("ae", ctypes.c_ulonglong)]
+        m = MS()
+        m.l = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        ram = round(m.total / 2 ** 30)
+    except Exception:
+        try:
+            ram = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30)
+        except Exception:
+            pass
+    gpus = []
+    flags = 0x08000000 if os.name == "nt" else 0  # без окна консоли
+    try:
+        o = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10, creationflags=flags).stdout
+        for line in o.strip().splitlines():
+            n, mem = line.rsplit(",", 1)
+            gpus.append({"name": n.strip(), "vram": round(int(mem) / 1024)})
+    except Exception:
+        pass
+    if not gpus and os.name == "nt":
+        try:
+            o = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                "Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name + '|' + $_.AdapterRAM }"],
+                               capture_output=True, text=True, timeout=20, creationflags=flags).stdout
+            for line in o.strip().splitlines():
+                n, _, mem = line.partition("|")
+                v = round(int(mem or 0) / 2 ** 30) if (mem or "").strip().isdigit() else 0
+                gpus.append({"name": n.strip(), "vram": v, "approx": True})  # AdapterRAM не больше 4 ГБ – только ориентир
+        except Exception:
+            pass
+    vram = max([g["vram"] for g in gpus if not g.get("approx")] or [0])
+    pick = next((x for x in LOCAL if vram >= x[0]), None)
+    if pick:
+        verdict = (f"Видеокарта с {vram} ГБ памяти потянет ИИ на этом компьютере: {pick[1]} (около {pick[3]} ГБ на диске). "
+                   "Это бесплатно, документы никуда не уходят.")
+    elif any(g.get("approx") for g in gpus) and not vram:
+        verdict = ("Видеокарта не NVIDIA или память не определяется. ИИ на компьютере может идти очень медленно – "
+                   "проще подключить облачный ИИ по ключу.")
+    else:
+        verdict = "Для ИИ на компьютере нужна видеокарта NVIDIA от 6 ГБ. Здесь удобнее облачный ИИ по ключу API."
+    return {"ram": ram, "gpus": gpus, "vram": vram, "local_ok": bool(pick),
+            "local_model": pick[1] if pick else "", "local_vision": pick[2] if pick else "", "local_size": pick[3] if pick else 0,
+            "verdict": verdict}
+
+
+def ollama_status():
+    try:
+        r = requests.get(OLLAMA_URL + "/api/tags", timeout=5)
+        ms = [m["name"] for m in r.json().get("models", [])]
+        return {"running": True, "models": ms, "note": ("модели: " + ", ".join(ms[:6])) if ms else "Ollama работает, но моделей нет"}
+    except requests.RequestException:
+        return {"running": False, "models": [], "note": "Ollama не запущена или не установлена"}
+
+
+_pull = {"model": "", "status": "", "done": 0, "total": 0, "error": "", "busy": False}
+
+
+def pull(model):
+    """Скачать модель в Ollama (в фоне, без терминала). Ход – pull_status()."""
+    if _pull["busy"]:
+        return dict(_pull)
+    _pull.update(model=model, status="начинаю", done=0, total=0, error="", busy=True)
+
+    def run():
+        try:
+            with requests.post(OLLAMA_URL + "/api/pull", json={"model": model, "stream": True}, stream=True, timeout=None) as r:
+                r.raise_for_status()
+                for line in r.iter_lines():
+                    if not line:
+                        continue
+                    j = json.loads(line)
+                    if j.get("error"):
+                        _pull["error"] = j["error"]
+                        break
+                    _pull.update(status=j.get("status", ""), done=j.get("completed") or _pull["done"], total=j.get("total") or _pull["total"])
+        except Exception as e:
+            _pull["error"] = str(e)[:200]
+        finally:
+            _pull["busy"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return dict(_pull)
+
+
+def pull_status():
+    return dict(_pull)

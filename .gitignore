@@ -1,0 +1,8 @@
+config.json
+*.token
+secrets/
+data/
+build/
+dist/
+__pycache__/
+*.pyc
