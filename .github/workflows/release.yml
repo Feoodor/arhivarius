@@ -3,6 +3,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+    branches: ["publish/v2.6.0"]
 permissions:
   contents: write
 jobs:
@@ -27,7 +28,7 @@ jobs:
       - name: Версия из тега
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart("v")
+          if ("${{ github.ref_type }}" -eq "branch") { $v = "2.6.0" } else { $v = "${{ github.ref_name }}".TrimStart("v") }
           "VERSION = `"$v`"" | Set-Content version.py -Encoding utf8
           "VER=$v" >> $env:GITHUB_ENV
       - name: Портативная сборка
@@ -44,6 +45,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v2.6.0
+          target_commitish: main
+          name: v2.6.0 – Хранилища, поиск и переносы
           files: |
             dist/Arhivarius-*-portable.zip
             dist/Arhivarius-*-setup.exe
