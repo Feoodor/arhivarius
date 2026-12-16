@@ -30,15 +30,15 @@ TASK_NAME = "Arhivarius scheduled pass"
 OUT_NAME = "decide_sched"          # DATA/decide_sched.jsonl
 DEFAULT_MODEL = "gemma4:26b-a4b"
 PRIORITIES = ("проблемные сначала", "новые сначала", "старые сначала")
-MODES = {"files": "по файлам", "links": "по связям", "both": "оба"}   # что делает плановый запуск
+MODES = {"files": "по файлам", "links": "по связям", "both": "оба", "storages": "хранилища"}   # что делает плановый запуск
 SKIPPED = "пропущено пользователем"
 DEFAULTS = {"enabled": False, "folder": "", "budget_minutes": 90, "start_time": "02:00", "every_days": 1,
             "redo_after_days": 0, "redo_on_new_rules": False, "model": "", "priority": PRIORITIES[0],
-            "mode": "files", "skip_until": ""}
+            "mode": "files", "skip_until": "", "storage_ids": []}
 LIMITS = {"budget_minutes": (5, 720), "every_days": (0, 14), "redo_after_days": (0, 3650)}
 UNSORTED = re.compile(r"разобрать|перенести|неразобр", re.I)  # как в step8_decide
 SOFT_WORDS = ("без цитаты", "не подтвержд")                    # мягкие замечания (как в compare_server): не считаются проблемой
-GPU_SCRIPTS = re.compile(r"step(?:4b_ocr|4c_ocr_pdf|6_embed|8_decide|8b_review|8c_verify|8e_embverify|8q_second|11_mm_embed|13_images)"
+GPU_SCRIPTS = re.compile(r"step(?:4b_ocr|4c_ocr_pdf|6_embed|8_decide|8b_review|8c_verify|8e_embverify|8q_second|11_mm_embed|13_images)|storage_ai"
                          r"|compare_models|model_compare|pipeline\.py")
 STARTUP_SEC = 90          # прогрев модели при расчёте «успеет»
 DEFAULT_SEC_PER_FILE = 40  # пока нет данных о скорости
@@ -157,8 +157,21 @@ def validate(j, base=None):
             s[k] = v
         elif k == "mode":
             if v not in MODES:
-                raise ValueError("режим задания: «по файлам», «по связям» или «оба»")
+                raise ValueError("режим задания: «по файлам», «по связям», «оба» или «хранилища»")
             s[k] = v
+        elif k == "storage_ids":  # какие хранилища разбирать и в каком порядке (режим «хранилища»); пусто – все с ролью «разбирать постоянно» и «эталон»
+            if not isinstance(v, (list, tuple)):
+                raise ValueError("хранилища для плановой обработки: нужен список")
+            ids = []
+            for x in v:
+                x = str(x).strip()
+                if not re.fullmatch(r"[\w\-]{1,60}", x):
+                    raise ValueError("хранилища для плановой обработки: недопустимый идентификатор")
+                if x not in ids:
+                    ids.append(x)
+            if len(ids) > 50:
+                raise ValueError("хранилищ в очереди слишком много (до 50)")
+            s[k] = ids
         elif k == "skip_until":
             v = str(v or "").strip()
             if v:
@@ -373,9 +386,26 @@ def _is_junk(r):
             or r.get("name") == "_О папке.txt")
 
 
+def storage_ids(cfg=None):
+    """Хранилища плановой обработки по порядку: выбранные (существуют, включены, роль не «только учитывать»), иначе все подходящие."""
+    import storage_ai as SA
+    import storages
+    cfg = cfg or load_schedule()
+    have = {x["id"]: x for x in storages.load() if x["enabled"] and SA.level(x) != "index"}
+    ids = [i for i in (cfg.get("storage_ids") or []) if i in have]
+    return ids or list(have)
+
+
 def build_queue(cfg=None, now=None, rows=None):
     """Очередь ключей по настройкам. Возвращает {"keys": [...], "items": [...], counts…}; дублей нет, решённое человеком исключено."""
     cfg = cfg or load_schedule()
+    if cfg.get("mode") == "storages":  # 2.5.0: очередь – единицы работы по хранилищам (текст, картинки, эмбеддинги, решения), не файлы Диска
+        import storage_ai as SA
+        ids = storage_ids(cfg)
+        per = {i: SA.status(i).get("queue_total", 0) for i in ids}
+        tot = sum(per.values())
+        return {"keys": [], "items": [], "total": tot, "new": tot, "flagged": 0, "old": 0, "human_skipped": 0, "rules_ver": rules_version(),
+                "folder": "хранилища: " + ", ".join((SA.get_storage(i) or {}).get("name", i) for i in ids), "storages": per}
     now = now or datetime.datetime.now()
     cur = rules_version()
     folder = _norm(cfg["folder"] or main_root())
@@ -704,6 +734,8 @@ def _run_locked(cfg, budget, manual, t_start):
     lower_priority()
     mode = cfg.get("mode", "files")
     _regen_structure()  # файл «Структура для ИИ» обновляется при каждом запуске обработки
+    if mode == "storages":
+        return _run_storages(cfg, budget, manual, t_start)
     links = None
     if mode in ("links", "both"):
         write_state(running=True, pid=os.getpid(), started=now_iso(t_start), finished="", manual=manual, folder=cfg["folder"],
@@ -791,6 +823,48 @@ def _run_locked(cfg, budget, manual, t_start):
                sec_per_file=round(secs / done, 1) if done else None, history=hist)
     write_state(**res)
     log("итог: %s, обработано %d, осталось %d, %d с" % (reason, done, left, secs))
+    return res
+
+
+def _run_storages(cfg, budget, manual, t_start):
+    """Плановый разбор хранилищ (storage_ai.py) в этом же процессе: по порядку из storage_ids, в пределах бюджета времени; остановка – файл-флаг."""
+    import storage_ai as SA
+    ids = storage_ids(cfg)
+    q0 = build_queue(cfg)
+    base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q0["folder"],
+            "budget_minutes": budget, "queue_total": q0["total"], "processed": 0, "queue_left": q0["total"], "reason": "", "note": "идёт разбор хранилищ",
+            "model": SA.text_model(), "mode": "storages", "links": None, "storages": q0.get("storages", {})}
+    if not ids:
+        res = dict(base, running=False, reason="очередь пуста", note="нет хранилищ с ролью «разбирать постоянно» или «эталон»", finished=now_iso(), seconds=0)
+        write_state(**res)
+        return res
+    write_state(**base)
+    log("старт хранилищ: %s, бюджет %d мин" % (", ".join(ids), budget))
+    unload_models()
+    r = SA.run(ids, deadline=t_start + budget * 60, stop_file=stop_flag(), manual=manual, log=log)
+    unload_models()
+    done = 0
+    errs = []
+    for sid, x in (r.get("results") or {}).items():
+        done += sum(v for k, v in (x.get("stages") or {}).items() if k != "index" and isinstance(v, int) and v > 0)
+        errs += x.get("errors") or []
+    if not r.get("ok"):
+        reason, note = "занято", r.get("note", "")
+    elif os.path.exists(stop_flag()):
+        reason, note = "остановлено вручную", ""
+    elif errs:
+        reason, note = "ошибка", "; ".join(errs)[:300]
+    elif r.get("stop") == "время вышло":
+        reason, note = "время вышло", ""
+    else:
+        reason, note = "очередь пуста", ""
+    secs = int(time.time() - t_start)
+    left = build_queue(cfg)
+    hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done, "manual": bool(manual), "mode": "storages"}]
+    res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=left["total"],
+               storages=left.get("storages", {}), history=hist)
+    write_state(**res)
+    log("итог хранилищ: %s, обработано %d, осталось %d, %d с" % (reason, done, left["total"], secs))
     return res
 
 

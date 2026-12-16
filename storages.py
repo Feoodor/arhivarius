@@ -3,15 +3,18 @@
 Список хранится в DATA/app_settings.json, ключ "storages": [{"id", "name", "path", "role", "enabled", "in_structure"}].
 Диски отдела (Google Диск) показываются в списке сами и здесь не хранятся: ими управляет прежний конвейер.
 
-Роли:
-  «основной архив»        – место, куда обычно раскладывают;
-  «разбирать постоянно»   – папка, которую нужно регулярно разбирать (отметка для будущей очереди; сегодня файлы только учитываются);
-  «эталон»                – образец устройства папок (как «эталон» в «Перебор папки»);
-  «только учитывать»      – просто посмотреть, что где лежит.
-Что реально делает программа с добавленной папкой: проверяет путь, сканирует её (имена, размеры, даты – содержимое файлов не читается
-и не меняется), строит дерево папок с числом файлов, показывает его на странице «Структура» и – если включено «учитывать в структуре» –
-добавляет в ту «Структуру», которую видит ИИ (отдельным блоком «только для сведения»: переносить туда файлы модель не может).
-Эмбеддинги, извлечение текста и разбор моделью (шаги 4–8 конвейера) для этих папок пока не запускаются.
+Роли (с 2.5.0 роль определяет, что программа делает с файлами хранилища; разбор – модуль storage_ai.py):
+  «основной архив»        – место, куда обычно раскладывают: индекс и структура (как «только учитывать»);
+  «разбирать постоянно»   – полный локальный разбор: текст, эмбеддинги, соседи, решение модели (Ollama), проверки; предложения
+                            переносов внутри хранилища; переносит только человек, по нажатию, с журналом и откатом;
+  «эталон»                – образец устройства папок: текст и эмбеддинги нужны, чтобы по ним искались «похожие» для других
+                            хранилищ; сам эталон не разбирается и не переносится;
+  «только учитывать»      – только индекс и «Структура»: имена, размеры, даты, содержимое файлов не читается.
+Базовое сканирование (имена, размеры, даты) выполняется для всех ролей; дерево папок видно на странице «Структура» и – если включено
+«учитывать в структуре» – попадает в ту «Структуру», которую видит ИИ, отдельным блоком «только для сведения»: переносить из дисков
+отдела в хранилища модель не может, а между хранилищем и архивом человек переносит отдельным явным действием.
+Дополнительное поле photo – «хранилище фото»: картинки идут через локальную модель зрения, группируются по времени съёмки, папки
+предлагаются в виде ГГГГ-ММ-ДД_КОД_Название (photo_store.py, storage_photos.py).
 
 Проверки пути: папка существует и локальная (не сетевой \\\\сервер), не корень диска, не системная (Windows, Program Files, ProgramData,
 профиль пользователя целиком, AppData), не пересекается с дисками отдела (папкой «Общие диски»), рабочими данными и самой программой,
@@ -124,8 +127,20 @@ def load():
         if isinstance(s, dict) and s.get("path"):
             out.append({"id": str(s.get("id") or _make_id(s["path"])), "name": str(s.get("name") or os.path.basename(s["path"].rstrip("\\/")) or s["path"]),
                         "path": s["path"], "role": s.get("role") if s.get("role") in ROLES else ROLES[3],
-                        "enabled": bool(s.get("enabled", True)), "in_structure": bool(s.get("in_structure", True))})
+                        "enabled": bool(s.get("enabled", True)), "in_structure": bool(s.get("in_structure", True)),
+                        "photo": bool(s.get("photo"))})
     return out
+
+
+def is_photo(st):
+    """Хранилище фото: отмечено явно или совпадает с путём «Хранилище фото» из настроек раздела «Фото» (photo_store)."""
+    if st.get("photo"):
+        return True
+    try:
+        ps = (_read_settings().get("photo_store") or "").strip().strip('"')
+        return bool(ps) and _norm(ps) == _norm(st["path"])
+    except OSError:
+        return False
 
 
 def _make_id(path):
@@ -171,7 +186,7 @@ def validate(item, others=(), exclude_id=None, check_exists=True):
         if b["name"].casefold() == name.casefold():
             raise ValueError("название «%s» занято диском отдела" % name)
     return {"id": sid, "name": name, "path": ap, "role": role, "enabled": bool(item.get("enabled", True)),
-            "in_structure": bool(item.get("in_structure", True))}
+            "in_structure": bool(item.get("in_structure", True)), "photo": bool(item.get("photo"))}
 
 
 def save_all(lst):
@@ -193,7 +208,7 @@ def update(sid, changes):
     cur = load()
     for i, s in enumerate(cur):
         if s["id"] == sid:
-            merged = dict(s, **{k: v for k, v in (changes or {}).items() if k in ("name", "path", "role", "enabled", "in_structure")})
+            merged = dict(s, **{k: v for k, v in (changes or {}).items() if k in ("name", "path", "role", "enabled", "in_structure", "photo")})
             cur[i] = validate(merged, cur, exclude_id=sid, check_exists=merged["path"] != s["path"] or bool(merged.get("enabled")))
             save_all(cur)
             return cur[i]
@@ -201,7 +216,7 @@ def update(sid, changes):
 
 
 def remove(sid):
-    """Убрать из списка. Файлы в папке не трогаются, снимок удаляется."""
+    """Убрать из списка. Файлы в папке не трогаются, снимок и данные разбора (тексты, эмбеддинги, предложения) удаляются."""
     cur = load()
     if not any(s["id"] == sid for s in cur):
         raise ValueError("нет такого хранилища")
@@ -211,6 +226,8 @@ def remove(sid):
             os.remove(os.path.join(SCAN_DIR, sid + ext))
         except OSError:
             pass
+    import shutil
+    shutil.rmtree(os.path.join(SCAN_DIR, sid), ignore_errors=True)  # данные разбора (storage_ai.py)
     return {"ok": True}
 
 

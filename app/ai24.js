@@ -22,7 +22,7 @@
 `;document.head.appendChild(st)})();
 
 const AI_ROLES=['основной архив','разбирать постоянно','эталон','только учитывать'];
-const AI_ROLE_HELP={'основной архив':'сюда обычно раскладывают','разбирать постоянно':'папку нужно регулярно разбирать (пока файлы только учитываются)','эталон':'образец устройства папок','только учитывать':'просто видеть, что где лежит','диск отдела':'диск на Google Диске, подключён всегда'};
+const AI_ROLE_HELP={'основной архив':'сюда обычно раскладывают','разбирать постоянно':'полный локальный разбор: текст, эмбеддинги, соседи, решение модели, предложения переносов (переносите вы, кнопкой)','эталон':'образец устройства папок: читается и считается, но сам не разбирается и не переносится','только учитывать':'только имена, размеры и даты; содержимое не читается','диск отдела':'диск на Google Диске, подключён всегда'};
 
 /* ============================ Связи ============================ */
 function v_links(){
@@ -132,15 +132,15 @@ function ai24StoragesCard(){
 function ai24StInner(){
   const D=S.stor;
   let h=`<div style="display:flex;gap:10px;align-items:flex-start"><div class="logo" style="flex:none">${ic('folder')}</div><div style="flex:1;min-width:0"><b>Хранилища</b>
-   <div class="muted" style="font-size:13px;margin-top:2px">Откуда программа берёт файлы и что считает «архивом». Диски отдела на Google Диске подключены всегда. Сюда можно добавить любую папку на компьютере или внешнем диске (например, выгрузку Google Фото): программа её просканирует (имена, размеры, даты; содержимое файлов не читается) и покажет в разделе «Структура». Роль «разбирать постоянно» пока лишь отмечает папку: разбор моделью (шаги 4–8) для таких папок не запускается.</div>`;
+   <div class="muted" style="font-size:13px;margin-top:2px">Откуда программа берёт файлы и что считает «архивом». Диски отдела на Google Диске подключены всегда. Сюда можно добавить любую папку на компьютере или внешнем диске (например, выгрузку Google Фото): программа её просканирует (имена, размеры, даты; содержимое файлов не читается) и покажет в разделе «Структура». Что именно делает программа, определяет роль: «только учитывать» – только имена, размеры и даты; «эталон» – читает файлы и считает эмбеддинги как образец для «похожих»; «разбирать постоянно» – полный локальный разбор (текст, картинки, эмбеддинги, решение модели Ollama) с предложениями переносов, которые вы принимаете в «Разборе». Всё считается на этом компьютере, в интернет ничего не уходит; секретные файлы (пароли, ключи, карты, паспорта – по имени) не читаются.</div>`;
   if(!D)return h+'<div class="muted" style="margin-top:8px">Загружаю…</div></div></div>';
   if(D.error)return h+`<div class="chip bad" style="margin-top:8px">${esc(D.error)}</div></div></div>`;
   h+=D.storages.map(s=>{
     if(s.builtin)return `<div class="ai-st"><div><b>${esc(s.name)}</b> <span class="chip ok">${esc(s.role)}</span> <span class="chip">Google Диск</span><div class="faint" style="font-size:12px;word-break:break-all">${esc(s.path)}${s.exists?'':' · не найдено на этом компьютере'}</div></div><div class="faint" style="font-size:12px">подключён всегда</div></div>`;
     return `<div class="ai-st" data-sid="${esc(s.id)}"><div><b>${esc(s.name)}</b> <span class="chip ${s.enabled?'ok':''}">${s.enabled?'включено':'выключено'}</span> ${s.error?`<span class="chip bad">${esc(s.error)}</span>`:(s.files!=null?`<span class="chip">${plural(s.files,'файл','файла','файлов')}${s.truncated?' (не все)':''}</span>`:'<span class="chip">сканируется…</span>')}${s.scanned?` <span class="faint" style="font-size:12px">просканировано ${esc(AI_FMT(s.scanned))}</span>`:''}
      <div class="faint" style="font-size:12px;word-break:break-all">${esc(s.path)}${s.exists?'':' · папка недоступна (диск отключён?)'}</div>
-     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center"><select class="inp" style="max-width:210px;height:30px" data-ai24role="${esc(s.id)}" title="Роль">${AI_ROLES.map(r=>`<option ${s.role===r?'selected':''}>${r}</option>`).join('')}</select>
-      <label class="chk" style="margin:0"><input type="checkbox" data-ai24st="${esc(s.id)}" data-f="in_structure" ${s.in_structure?'checked':''}> учитывать в структуре ИИ</label></div></div>
+     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center"><select class="inp" style="max-width:210px;height:30px" data-ai24role="${esc(s.id)}" title="Роль">${AI_ROLES.map(r=>`<option ${s.role===r?'selected':''} title="${esc(AI_ROLE_HELP[r]||'')}">${r}</option>`).join('')}</select>
+      <label class="chk" style="margin:0"><input type="checkbox" data-ai24st="${esc(s.id)}" data-f="in_structure" ${s.in_structure?'checked':''}> учитывать в структуре ИИ</label></div><div class="faint" style="font-size:12px;margin-top:4px">${esc(AI_ROLE_HELP[s.role]||'')}</div>${typeof s25StRow==='function'&&s.enabled?s25StRow(s):''}</div>
      <div class="acts"><button class="btn sm" data-a="ai24StToggle" data-id="${esc(s.id)}" data-on="${s.enabled?0:1}">${s.enabled?'Выключить':'Включить'}</button><button class="btn sm" data-a="ai24StScan" data-id="${esc(s.id)}">Пересканировать</button><button class="btn sm danger" data-a="ai24StRm" data-id="${esc(s.id)}">Убрать</button></div></div>`}).join('');
   h+=`<div style="margin-top:12px"><b style="font-size:13px">Добавить хранилище</b>
    <div class="frow"><label>Папка на компьютере</label><div class="pick"><input class="inp" id="stPath" placeholder="например, E:\\Pictures from Google Photos"><button class="btn" data-a="fsPick" data-t="stPath">Выбрать…</button></div></div>
@@ -155,12 +155,12 @@ function aiStorRedraw(){const e=$('#ai24St');if(e)e.innerHTML=ai24StInner()}
 async function aiStPost(path,body,okMsg){
   const r=await api('/api/app/storages/'+path,body);
   if(!r.ok){S.stErr=r.error||'Не получилось';aiStorRedraw();toast(S.stErr,'bad');return false}
-  S.stErr='';S.st=null;if(okMsg)toast(okMsg);await aiStorLoad();
+  S.stErr='';S.st=null;if(okMsg)toast(okMsg);await aiStorLoad();if(typeof s25Load==='function')s25Load();
   if(path==='add'||path==='scan')setTimeout(aiStorLoad,2500),setTimeout(aiStorLoad,8000);
   return true}
 
 /* ============================ Плановая обработка: режим и пропуск дня ============================ */
-const AI_MODE_HELP={files:'модель на видеокарте разбирает файлы по одному (как раньше)',links:'ищутся группы похожих файлов по готовым эмбеддингам, без модели и видеокарты; результат – во вкладке «Связи»',both:'сначала «по связям» (не дольше четверти времени), потом «по файлам»'};
+const AI_MODE_HELP={storages:'локальный разбор выбранных хранилищ (текст, картинки, эмбеддинги, решения) по порядку, пока не выйдет время; файлы не переносятся',files:'модель на видеокарте разбирает файлы по одному (как раньше)',links:'ищутся группы похожих файлов по готовым эмбеддингам, без модели и видеокарты; результат – во вкладке «Связи»',both:'сначала «по связям» (не дольше четверти времени), потом «по файлам»'};
 function ai24SchedExtra(f,d,st,run){
   const modes=d.modes||{files:'по файлам',links:'по связям',both:'оба'};
   const s0=d.settings||{};
@@ -171,6 +171,7 @@ function ai24SchedExtra(f,d,st,run){
     h+=`<div class="frow"><label>Пауза на один раз</label>${sk?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip warn">Ближайший запуск пропущен: ${esc(s0.skip_until.split('-').reverse().join('.'))}</span><button class="btn sm" data-a="ai24Unskip">Отменить пропуск</button></div><div class="faint" style="font-size:12px;margin-top:4px">Расписание остаётся включённым: следующий запуск после этой даты пройдёт как обычно. «Запустить сейчас» работает и в дни пропуска.</div>`
       :`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-a="ai24Skip" ${run?'disabled':''}>Пропустить сегодня</button><span class="faint" style="font-size:12px">Один раз не запускаться ${st.next_run_date?'(ближайший запуск – '+esc(st.next_run_date.split('-').reverse().join('.'))+')':'до следующего запуска'}: например, если вам нужна видеокарта. Расписание не выключается.</span></div>`}</div>`;
   }
+  if(typeof s25SchedStorages==='function')h+=s25SchedStorages(f,d);
   return h}
 function ai24SchedLinks(st){
   const l=st&&st.links;if(!l)return '';
@@ -210,6 +211,7 @@ function ai24Acts(a){return {
 function ai24After(){
   if(S.view==='links'&&!S.ln&&!S._lnL){S._lnL=1;aiLinksLoad().then(()=>{S._lnL=0})}
   if(S.view==='structure'&&!S.st&&!S._stL){S._stL=1;aiStLoad().then(()=>{S._stL=0})}
+  if(typeof ai25After==='function')ai25After();
   if(S.view==='settings'&&!S.stor&&!S._storL){S._storL=1;aiStorLoad().then(()=>{S._storL=0})}
 }
 document.addEventListener('input',e=>{

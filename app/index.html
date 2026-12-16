@@ -578,6 +578,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
 </svg>
 
 <script src="/app/ai24.js"></script>
+<script src="/app/ai25.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -829,13 +830,14 @@ function hbars(rows){
 
 /* ---------- Разбор ---------- */
 function v_review(){
+  if(S.rvSrc){S._list=[];return s25Review()}  // 2.5.0: «Разбор» хранилища (ai25.js)
   const c=counts();const L=LANE[S.lane]||LANES[0];
   const a=laneItems();S._list=a;
   const np=parked().length;
   let h=`<div class="top"><div><h1>Разбор</h1></div><div class="sp"></div>
    <button class="btn ghost sm hide-m" data-a="help">${ic('key')}Клавиши</button></div>
    <div class="tabs" role="tablist">${LANES.map(l=>`<button class="tab ${l.id===S.lane?'on':''}" role="tab" data-go="review/${l.id}">${l.t}<span class="n">${fmtN(c[l.id]||0)}</span></button>`).join('')}${np||S.lane==='parked'?`<button class="tab ${S.lane==='parked'?'on':''}" role="tab" data-go="review/parked">${PARK.t}<span class="n">${fmtN(np)}</span></button>`:''}</div>
-   <div class="tools"><div class="search">${ic('search')}<input class="inp" id="flt" placeholder="Найти по имени или папке" value="${esc(S.filter)}"></div>
+   <div class="tools">${s25SrcSelect()}<div class="search">${ic('search')}<input class="inp" id="flt" placeholder="Найти по имени или папке" value="${esc(S.filter)}"></div>
     <select class="inp" id="sort" style="width:auto;height:32px" aria-label="Сортировка">${[['pct_desc','Сначала уверенные'],['pct','Сначала сомнительные'],['folder','По предложенной папке'],['name','По имени'],['date','Новые файлы']].map(o=>`<option value="${o[0]}" ${S.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
     <select class="inp" id="grp" style="width:auto;height:32px" aria-label="Группировка" title="Группировать файлы">${Object.entries(GRP).map(([k,v])=>`<option value="${k}" ${S.grp===k?'selected':''}>${v}</option>`).join('')}</select>
     <button class="btn sm ghost" data-a="selAll">Выбрать все</button>
@@ -1233,14 +1235,15 @@ function schedRedraw(){const e=$('#schedCard');if(e)e.innerHTML=schedInner()}
 function schedAbs(){const d=S.sched||{},f=S.sf||{};return d.mount?(d.mount.replace(/[\\/]+$/,'')+'\\'+(f.folder||'').replace(/\//g,'\\')):''}
 function schedStateText(st){
   if(!st)return '';
-  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
+  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
   if(!st.reason)return 'Запусков ещё не было.';
   const ok=['время вышло','очередь пуста','готово'].includes(st.reason),skipped=st.reason==='пропущено пользователем';
-  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
+  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
 function schedEstHtml(){
   const d=S.sched,e=S.schedEst||d,q=e.queue,es=e.estimate,f=S.sf;
   if(S.schErr)return `<span class="chip bad">${esc(S.schErr)}</span>`;
   if(!q)return '';
+  if(f.mode==='storages')return `В очереди хранилищ <b>${plural(q.total,'единица работы','единицы работы','единиц работы')}</b> (текст, картинки, эмбеддинги, решения моделью). Скорость считается грубо: ≈ ${fmtN(es.sec_per_file)} с на единицу (${esc(es.speed_source)}); за ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`, на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.`;
   return `В очереди <b>${plural(q.total,'файл','файла','файлов')}</b>${q.total?` (ещё не разобрано ${fmtN(q.new)}, с замечаниями ${fmtN(q.flagged)}, к повтору ${fmtN(q.old)})`:''}. За ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`; на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.
    <div class="faint" style="font-size:12px;margin-top:2px">Скорость ≈ ${fmtN(es.sec_per_file)} с на файл (${esc(es.speed_source)}). Решённое вами пропускается${q.human_skipped?' ('+fmtN(q.human_skipped)+')':''}, прежние ответы не стираются: новый ответ появится в таблице как вариант «Повторный разбор».</div>`}
 function schedInner(){
@@ -1893,6 +1896,7 @@ document.addEventListener('click',async e=>{
    ...schedActs(a),
    ...phActs(a,e),
    ...ai24Acts(a),
+   ...ai25Acts(a),
   }[A];
   if(run){e.preventDefault();run()}
 });

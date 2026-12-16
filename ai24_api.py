@@ -92,6 +92,9 @@ def embed_lessons():
 
 def get(r, a, h):
     """True – ответили; False – не наш адрес."""
+    import storage25_api  # 2.5.0: разбор хранилищ
+    if storage25_api.get(r, a, h):
+        return True
     if r == "groups":
         h._json(groups_info())
     elif r == "storages":
@@ -130,6 +133,9 @@ def get(r, a, h):
 
 def post(r, j, h):
     """True – ответили; False – не наш адрес."""
+    import storage25_api  # 2.5.0: разбор хранилищ
+    if storage25_api.post(r, j, h):
+        return True
     try:
         if r == "groups/run":
             h._json(groups_run(j))

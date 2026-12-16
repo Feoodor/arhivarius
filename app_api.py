@@ -292,8 +292,9 @@ def journal(limit=300):
     """Все действия с файлами: разбор (live_actions), «Загрузки» и перебор папок (private_actions), ярлыки (shortcut_actions)."""
     rows = []
     for j in _jl("live_actions.jsonl")[-limit:]:
+        stor = bool(j.get("st")) or str(j.get("key") or "").startswith("st:")  # 2.5.0: переносы в хранилищах (откат – на странице «Хранилища»)
         rows.append({"ts": j.get("ts"), "key": j.get("key"), "op": j.get("op"), "from": _rel(j.get("from")), "to": _rel(j.get("to")),
-                     "reason": j.get("reason"), "src": "review"})
+                     "reason": ("хранилище: " + (j.get("reason") or "")) if stor else j.get("reason"), "src": "storage" if stor else "review"})
     for j in _jl("private_actions.jsonl")[-limit:]:
         t = (j.get("time") or "").replace(" ", "T")
         op = "undo" if j.get("undo") else {"copy": "copy", "move": "move", "rename": "move"}.get(j.get("how"), j.get("how") or "move")
@@ -322,7 +323,7 @@ def journal(limit=300):
         r.pop("_i", None)
     seen = set()
     for r in rows:  # «Отменить» – только у последнего действия с файлом
-        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "rename", "quarantine", "copy") and (r["src"] != "inbox" or bool(r.get("inbox_to")))
+        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "rename", "quarantine", "copy") and r["src"] != "storage" and (r["src"] != "inbox" or bool(r.get("inbox_to")))
         seen.add(r["key"])
     return rows
 
@@ -567,7 +568,7 @@ def _sched_sig():
     """Подпись файлов, от которых зависит очередь (чтобы не пересчитывать её на каждый запрос страницы)."""
     names = ["index.csv", "decisions.jsonl", "live_actions.jsonl", "decide.jsonl", "decide_gemma.jsonl", "decide_recheck.jsonl",
              "decide_sched.jsonl", "review.jsonl", "verify.jsonl", "checks.jsonl", "decide_q.jsonl", "app_settings.json",
-             "archivist_rules.md"]
+             "archivist_rules.md", "storage_job_state.json"]  # последний – хранилища (2.5.0): очередь меняется после каждого запуска разбора
     out = []
     for n in names:
         fp = os.path.join(DATA, n) if n != "archivist_rules.md" else os.path.join(HERE, n)
@@ -594,6 +595,11 @@ def schedule_info(want_task=False):
            "model": SP.model_name(cfg), "mount": MOUNT, "limits": SP.LIMITS, "priorities": list(SP.PRIORITIES), "sandbox": SANDBOX,
            "modes": SP.MODES,
            "busy": _sched["busy"]}
+    try:  # 2.5.0: хранилища в плановой обработке (какие и в каком порядке, что ждёт)
+        import storage25_api
+        out["storages"] = storage25_api.queue_info(cfg)
+    except Exception as e:
+        out["storages"] = {"items": [], "error": "%s: %s" % (type(e).__name__, e)}
     if want_task and not SANDBOX:
         out["task"] = SP.task_info()
     return out
@@ -1047,7 +1053,8 @@ def shortcut_apply(keys):
 STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/html"),
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/app/sw.js": ("sw.js", "application/javascript"), "/app/icon.svg": ("icon.svg", "image/svg+xml"),
-          "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript")}
+          "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript"),
+          "/app/ai25.js": ("ai25.js", "application/javascript")}
 
 
 import open_local as OL  # открытие файлов и ссылок на этом ПК: программа по умолчанию / браузер по умолчанию

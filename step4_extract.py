@@ -75,7 +75,9 @@ def office_text(path):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def work(r):
+def extract_one(r):
+    """Текст одного файла: r – запись индекса (нужны key, name, local). Возвращает (запись о статусе, текст или None).
+    Без побочных эффектов и без сети; общая для конвейера Диска (work) и разбора хранилищ (storage_ai.py)."""
     ext = os.path.splitext(r["name"])[1].lower()
     rec, text = {"key": r["key"], "ext": ext}, None
     try:
@@ -111,6 +113,12 @@ def work(r):
         text = re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", text)).strip()[:MAX_CHARS]
         rec["chars"] = len(text)
         rec.setdefault("status", "ok" if text else "empty")
+    return rec, text
+
+
+def work(r):
+    rec, text = extract_one(r)
+    if text is not None:
         with open(os.path.join(TXT_DIR, r["id"] + ".txt"), "w", encoding="utf-8") as f:
             f.write(text)
     with lock, open(OUT, "a", encoding="utf-8") as f:
