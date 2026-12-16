@@ -363,6 +363,35 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace
 .radio{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--ln2);background:var(--surf)}
 .radio::before{content:'';width:12px;height:12px;border-radius:50%;border:2px solid var(--ln2)}
 .radio.on{border-color:var(--good);color:var(--good);font-weight:600}.radio.on::before{border-color:var(--good);background:var(--good);box-shadow:inset 0 0 0 2px var(--surf)}
+/* --- 2.4 А: фото и повторы --- */
+img{-webkit-user-drag:none;user-drag:none}
+#photoView{-webkit-user-select:none;user-select:none}
+.pgrip{width:26px;height:30px;border-radius:7px;background:var(--surf3);color:var(--mu);cursor:grab;display:grid;place-items:center;font-size:15px;letter-spacing:-3px;flex:none;border:0;padding:0}
+.pgrip:active{cursor:grabbing}
+.pgh .t{display:block}.pact{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.pplace{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;font-size:13px}.pplace svg{width:14px;height:14px;color:var(--fa)}
+.pnew{border:2px dashed var(--ln2);border-radius:var(--rl);padding:10px 14px;margin:10px 0;color:var(--mu);background:var(--surf);text-align:center;font-size:13.5px}
+body.dragging .pnew{position:sticky;top:6px;z-index:6}
+.pnew svg{width:14px;height:14px;vertical-align:-2px}
+.pnew.dropok{border-color:var(--ac);background:var(--acs);color:var(--ac)}
+.pgroup.dropok{outline:2px solid var(--ac);outline-offset:1px;background:var(--acs)}
+.pgroup.man{border-left:4px solid var(--ac)}
+.dghost{position:fixed;left:0;top:0;z-index:200;pointer-events:none;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:10px;background:var(--surf);border:1px solid var(--ac);box-shadow:var(--sh2,0 6px 20px rgba(0,0,0,.25));font-size:13px}
+.dghost img{width:44px;height:44px;object-fit:cover;border-radius:7px}
+.rband{position:fixed;z-index:150;border:1px solid var(--ac);background:color-mix(in srgb,var(--ac) 18%,transparent);pointer-events:none}
+body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important}
+.gapctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 4px;font-size:13.5px}.gapctl .inp{width:96px;height:32px}
+.gapctl .gq{display:flex;gap:4px;flex-wrap:wrap}
+.chip{border:0;font-family:inherit}button.chip{cursor:pointer}.chip.on{background:var(--acs);color:var(--ac);font-weight:600}.chip.ok{background:var(--goods);color:var(--good)}.chip.bad{background:var(--bads);color:var(--bad)}.chip.warn{background:var(--warns);color:var(--warn)}
+.dif{background:var(--warns);color:var(--warn);border-radius:4px;padding:0 3px;font-weight:600}
+.dtools{margin:8px 0}.cmpbox{display:flex;align-items:center;flex:none;cursor:pointer}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cmp .bigprev{max-height:44vh}
+.cmpt{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}.cmpt th{width:110px;text-align:left;color:var(--mu);font-weight:500}.cmpt th,.cmpt td{padding:6px 8px;border-top:1px solid var(--ln);word-break:break-word;vertical-align:top}.cmpt tr.d td,.cmpt tr.d th{background:var(--warns)}
+.stg{background:var(--surf);border:1px solid var(--ln);border-radius:var(--rl);padding:12px;margin-bottom:8px}.stg.on{border-left:4px solid var(--ac)}
+.stgh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.stf{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.stprev{margin-top:6px;font-size:13px}
+.stplan{margin-top:6px;font-size:12.5px}.stfile{padding:2px 0;word-break:break-word}
+.stbar{position:sticky;bottom:8px;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surf);border:1px solid var(--ln2);border-radius:var(--rl);padding:10px 12px;margin-top:12px;box-shadow:var(--sh1)}
 .bigprev{max-width:100%;max-height:56vh;border-radius:var(--r);display:block;margin:0 auto}
 /* ярлыки */
 .scrow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 4px;border-bottom:1px solid var(--ln);font-size:13px}
@@ -548,6 +577,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9Z"/></symbol>
 </svg>
 
+<script src="/app/ai24.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -586,11 +616,11 @@ const GRP={none:'Без групп – только по порядку',src:'Г
 const MODELS={gemma:'Gemma',qwen:'Qwen',haiku:'Haiku',cloud:'Sonnet',recheck:'Повторный разбор',final:'Итог'};
 const ACCENTS={blue:['#0f74d0','#4a9df0','#3b82f6','#06b6d4'],violet:['#6d4ee0','#9d86f5','#7c3aed','#ec4899'],teal:['#0b7069','#3cc3b4','#0d9488','#22c55e'],
  amber:['#a35a00','#e8a33c','#f59e0b','#ef4444'],rose:['#c2255c','#f0709b','#e11d48','#f97316'],graphite:['#37352f','#d6d5d2','#57534e','#a8a29e']};
-const VIEWS={overview:'Обзор',review:'Разбор',photos:'Фото',dupes:'Повторы',inbox:'Загрузки',journal:'Журнал и откат',lessons:'Уроки ИИ',rules:'Правила для ИИ',shortcuts:'Ярлыки Вх/Исх',settings:'Настройки'};
+const VIEWS={overview:'Обзор',review:'Разбор',photos:'Фото',dupes:'Повторы',inbox:'Загрузки',journal:'Журнал и откат',lessons:'Уроки ИИ',rules:'Правила для ИИ',shortcuts:'Ярлыки Вх/Исх',links:'Связи',structure:'Структура',settings:'Настройки'};
 
 const S={items:[],byKey:new Map(),settings:{},stats:null,groups:null,view:'overview',lane:'sure',sel:new Set(),focus:-1,filter:'',sort:localStorage.getItem('arh.sort')||'pct_desc',
  peek:null,folders:null,undo:[],loading:true,limit:150,inbox:null,dupes:null,dupeRule:'hint',journal:null,lessons:null,shortcuts:null,uploads:[],rules:null,ruleTab:'rules',preview:null,version:null,sortPath:'',sortEtalon:null,
- grp:localStorage.getItem('arh.grp2')||'none',scAll:{},pgOpen:{},dupeGone:new Set(),sortInfo:null,sortModel:'',sortRec:true,ruleDirty:false};
+ grp:localStorage.getItem('arh.grp2')||'none',scAll:{},pgOpen:{},dupeGone:new Set(),photoMode:localStorage.getItem('arh.pmode')||'groups',dupeLimit:60,sortInfo:null,sortModel:'',sortRec:true,ruleDirty:false};
 
 /* ---------- сеть ---------- */
 async function api(path,body){
@@ -706,16 +736,17 @@ function laneItems(){
 function render(){
   renderNav();renderTabbar();
   const v=$('#view');
-  const fn={overview:v_overview,review:v_review,photos:v_photos,dupes:v_dupes,inbox:v_inbox,journal:v_journal,lessons:v_lessons,rules:v_rules,shortcuts:v_shortcuts,settings:v_settings}[S.view]||v_overview;
+  const fn={overview:v_overview,review:v_review,photos:v_photos,dupes:v_dupes,inbox:v_inbox,journal:v_journal,lessons:v_lessons,rules:v_rules,shortcuts:v_shortcuts,links:v_links,structure:v_structure,settings:v_settings}[S.view]||v_overview;
   v.innerHTML=fn();
   $('#mTitle').textContent=S.view==='review'?(LANE[S.lane]||{}).t||'Разбор':VIEWS[S.view];
   document.title=(S.view==='overview'?'':VIEWS[S.view]+' · ')+'Архивариус';
   renderBulk();renderPeek();after();
 }
 function after(){ // догрузка данных экрана
+  phAfter();
   if(S.view==='overview'&&!S.stats)loadStats();
   if(S.view==='photos'&&!S.groups)api('/api/app/photo_groups').then(g=>{S.groups=Array.isArray(g)?g:[];render()});
-  if(S.view==='dupes'&&!S.dupes)api('/api/app/dupes').then(d=>{S.dupes=Array.isArray(d)?d:[];applyDupeRule();render()});
+  if(S.view==='dupes'&&!S.dupes)api('/api/app/dupes').then(d=>{S.dupes=Array.isArray(d)?d:[];S.dupes.forEach(g=>{g._keep=g.keep});render()});
   if(S.view==='inbox'&&!S.inbox)loadInbox();
   if(['overview','journal'].includes(S.view)&&!S.pend)api('/api/app/pending_exec').then(d=>{S.pend=d&&!d.error?d:{keys:[],count:0};render()});
   if(S.view==='journal'&&!S.journal)api('/api/app/journal').then(d=>{S.journal=Array.isArray(d)?d:[];render()});
@@ -723,6 +754,7 @@ function after(){ // догрузка данных экрана
   if(S.view==='rules'&&!S.rules)api('/api/app/prompts').then(d=>{S.rules=d;render()});
   if(S.view==='settings'&&!S.version)checkVersion();
   if(S.view==='settings'&&!S.sched&&!S._scL){S._scL=1;schedLoad(true)}
+  ai24After();
   if(S.view==='shortcuts'&&!S.shortcuts)api('/api/app/shortcuts/plan').then(d=>{S.shortcuts=d;render()});
 }
 function renderNav(){
@@ -734,7 +766,7 @@ function renderNav(){
   const np=parked().length;
   if(np||S.lane==='parked')h+=`<button class="ni lsub ${S.view==='review'&&S.lane==='parked'?'on':''}" data-go="review/parked"><span class="dot" style="background:${PARK.c}"></span>${PARK.t}<span class="n">${fmtN(np)}</span></button>`;
   h+=ni('photos','image','Фото',c.photo||0)+ni('dupes','copy','Повторы',S.dupes?dupeGroups().length:null)+ni('inbox','upload','Загрузки');
-  h+='<div class="nsec">Архив</div>'+ni('journal','history','Журнал и откат')+ni('shortcuts','link','Ярлыки Вх/Исх')+ni('lessons','spark','Уроки ИИ')+ni('rules','text','Правила для ИИ')+ni('settings','gear','Настройки');
+  h+='<div class="nsec">Архив</div>'+ni('journal','history','Журнал и откат')+ni('shortcuts','link','Ярлыки Вх/Исх')+ni('links','link','Связи',S.ln?S.ln.pending_total+S.ln.misplaced_total:null)+ni('structure','folder','Структура')+ni('lessons','spark','Уроки ИИ')+ni('rules','text','Правила для ИИ')+ni('settings','gear','Настройки');
   $('#nav').innerHTML=h;
   $('#sideMode').textContent=EX()?'переносит сразу':'только решения'+(S.pend&&S.pend.count?' · ждут '+fmtN(S.pend.count):'');
 }
@@ -744,7 +776,7 @@ function renderTabbar(){
   const cnt=(n,t)=>n?`<span class="cnt" title="${t}">${n>99?'99+':n}</span>`:'';
   $('#tabbar').innerHTML=b('overview','home','Обзор',S.view==='overview')+b('review','list','Разбор',S.view==='review',cnt(hard,'трудных'))
    +`<button class="up" data-a="pick" aria-label="Загрузить файлы"><span class="plus">${ic('plus','l')}</span><span>Загрузить</span></button>`
-   +b('photos','image','Фото',S.view==='photos',cnt(c.photo||0,'фото ждут решения'))+`<button class="${['dupes','inbox','journal','lessons','rules','shortcuts','settings'].includes(S.view)?'on':''}" data-a="moreSheet">${ic('menu')}<span>Ещё</span></button>`;
+   +b('photos','image','Фото',S.view==='photos',cnt(c.photo||0,'фото ждут решения'))+`<button class="${['dupes','inbox','journal','lessons','rules','shortcuts','links','structure','settings'].includes(S.view)?'on':''}" data-a="moreSheet">${ic('menu')}<span>Ещё</span></button>`;
 }
 
 /* ---------- Обзор ---------- */
@@ -835,78 +867,145 @@ function rowHTML(it,i){
 }
 
 /* ---------- Фото ---------- */
+// 2.4 А: разрыв – любое число минут; группы можно соединять, перетаскивать файлы и группы (свой механизм на pointer events,
+// без нативного drag), выделять рамкой и кликами с Ctrl/Shift, задавать место и код мероприятия; режим «Хранилище фото».
+const gapText=m=>{m=Math.round(+m)||0;const d=Math.floor(m/1440),h=Math.floor(m%1440/60),n=m%60;return [d?d+' сут':'',h?h+' ч':'',n||!m?n+' мин':''].filter(Boolean).join(' ')};
+function gapCtl(){const v=+S.settings.photo_gap_min||90;
+  const q=[[30,'30 мин'],[60,'1 ч'],[90,'1,5 ч'],[180,'3 ч'],[360,'6 ч'],[720,'12 ч'],[1440,'1 сут'],[2880,'2 сут'],[4320,'3 сут']];
+  return `<div class="gapctl"><label for="gapIn">Разрыв между снимками одного события</label><input class="inp" type="number" id="gapIn" min="1" max="43200" step="1" value="${v}" inputmode="numeric" aria-label="Разрыв в минутах"><span>мин</span><button class="btn sm" data-a="gapApply">Пересчитать</button><span class="faint" id="gapTxt">${esc(gapText(v))}</span><span class="gq">${q.map(x=>`<button class="chip ${x[0]===v?'on':''}" data-a="gapQuick" data-v="${x[0]}">${x[1]}</button>`).join('')}</span></div>`}
+const liveMem=g=>g.members.filter(m=>S.byKey.has(m.key)&&!S.byKey.get(m.key)._done&&!S.byKey.get(m.key)._parked);
+const visKeys=g=>g?liveMem(g).map(m=>m.key):[];
+function visGroups(){return (S.groups||[]).filter(g=>liveMem(g).length)}
+function evTitle(g){if(g.title)return g.title;const f=g.place||g.winner_folder||'';
+  const seg=f.split('/').filter(Boolean).reverse().find(s=>!/^(19|20)\d{2}$/.test(s)&&!/^(Фото|Фотографии|Photo)$/i.test(s));
+  return seg?seg.replace(/^\d{4}-\d{2}-\d{2}[_ ]+/,'').replace(/-/g,' '):''}
 function v_photos(){
   const photos=live().filter(i=>i.step==='photo');
-  let h=`<div class="top"><div><h1>Фото</h1><p class="sub">Снимки одного часа – одно событие. Группа собирается по времени съёмки (EXIF или имя камеры), из любых папок и с любых телефонов; разрыв до ${S.settings.photo_gap_min||90} мин.</p></div><div class="sp"></div><button class="btn ghost sm hide-m" data-a="help">${ic('key')}Клавиши</button></div>
-   <div class="legend"><span><i style="background:rgba(0,0,0,.45)">✓</i>папка как у остальных фото часа</span><span><i style="background:#c47f00">!</i>модель отнесла к другому событию</span><span><i style="background:var(--fix)">↺</i>уже переложено в папку большинства</span><span><i style="background:var(--good);border-radius:6px;width:auto;padding:0 4px">имя ✓</i>имя принято, место под вопросом</span></div>`;
+  const store=S.photoMode==='store';
+  let h=`<div class="top"><div><h1>Фото</h1><p class="sub">${store?'Хранилище фото: папки «ГГГГ-ММ-ДД_КОД_Название» с файлами по стандарту имён. Сначала сухой запуск – он ничего не меняет.':'Снимки одного события – одна группа. Группа собирается по времени съёмки (EXIF или имя камеры), из любых папок и с любых телефонов. Группы можно поправить руками – правки хранятся отдельно и переживают пересчёт.'}</p></div><div class="sp"></div>
+   <div class="seg" role="tablist" aria-label="Режим">${[['groups','Группы'],['store','Хранилище фото']].map(o=>`<button class="${(S.photoMode||'groups')===o[0]?'on':''}" data-a="phMode" data-v="${o[0]}" role="tab">${o[1]}</button>`).join('')}</div>
+   <button class="btn ghost sm hide-m" data-a="help">${ic('key')}Клавиши</button></div>`;
   if(!S.groups)return h+'<div class="skel" style="height:180px"></div>';
+  if(store)return `<div id="photoView">${h}${v_pstore()}</div>`;
+  h+=gapCtl();
+  h+=`<div class="legend"><span><i style="background:rgba(0,0,0,.45)">✓</i>папка как у остальных фото события</span><span><i style="background:#c47f00">!</i>модель отнесла к другому событию</span><span><i style="background:var(--fix)">↺</i>уже переложено в папку большинства</span><span><i style="background:var(--good);border-radius:6px;width:auto;padding:0 4px">имя ✓</i>имя принято, место под вопросом</span></div>
+   <p class="faint" style="font-size:12.5px;margin:6px 0">Выделение: зажмите кнопку мыши на пустом месте и проведите рамкой по миниатюрам; Ctrl – добавить к выбранным, Shift – от прежнего клика до этого. Перенос: возьмите миниатюру (или выбранные) либо значок ⋮⋮ группы и бросьте в другую группу или в «Новая группа». На телефоне – отметьте снимки и нажмите «В группу…».</p>
+   <div class="pnew" data-newgroup>${ic('plus')} Новая группа – бросьте сюда файлы или целую группу</div>`;
+  const vg=visGroups();
   const inGroup=new Set();let gh='';const order=[];
-  for(const g of S.groups){
-    const mem=g.members.filter(m=>S.byKey.has(m.key)&&!S.byKey.get(m.key)._done&&!S.byKey.get(m.key)._parked);
-    if(!mem.length)continue;mem.forEach(m=>inGroup.add(m.key));
+  for(const g of vg){
+    const mem=liveMem(g);mem.forEach(m=>inGroup.add(m.key));
+    const gi=vg.indexOf(g),prev=vg[gi-1],next=vg[gi+1];
     const dis=mem.filter(m=>!m.agree&&!m.fixed).length,fixd=mem.filter(m=>m.fixed).length,named=mem.filter(m=>S.byKey.get(m.key).named).length;
-    const d=new Date(g.start.replace(' ','T'));const ds=isNaN(d)?g.start:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-    const open=S.pgOpen[g.id];
-    gh+=`<div class="pgroup" data-g="${esc(g.id)}"><div class="pgh"><div class="t"><b>${esc(ds)}, ${g.start.slice(11)===g.end?'в '+esc(g.end):esc(g.start.slice(11))+'–'+esc(g.end)}</b> <span class="muted">· ${mem.length} фото${named?` · имён принято ${named}`:''}</span>
-      <div class="muted" style="font-size:13px">${g.mixed?'<span class="chip warn">смешанная – решите сами</span> ':''}${g.share}% снимков – ${crumbs(g.winner_folder)}</div>
-      ${dis?`<div style="font-size:13px;color:var(--warn);margin-top:2px">${dis} фото модель отнесла к другому событию</div>`:''}${fixd?`<div style="font-size:13px;color:var(--fix);margin-top:2px">${fixd} фото уже переложены в папку большинства – проверьте</div>`:''}</div>
+    const d=new Date((g.start||'').replace(' ','T'));const ds=!g.start?'Без времени съёмки':isNaN(d)?g.start:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+    const tm=!g.start?'':g.end&&g.end.length>5?', '+esc(g.start.slice(11))+' – '+esc(g.end):g.start.slice(11)===g.end?', в '+esc(g.end):', '+esc(g.start.slice(11))+'–'+esc(g.end);
+    const open=S.pgOpen[g.id];const nsel=mem.filter(m=>S.sel.has(m.key)).length;
+    const nbr=x=>x?(x.start?new Date(x.start.replace(' ','T')).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'без времени')+', '+liveMem(x).length+' фото':'';
+    gh+=`<div class="pgroup ${g.manual?'man':''}" data-g="${esc(g.id)}"><div class="pgh"><button class="pgrip" title="Перетащите всю группу в другую группу" aria-label="Перетащить группу">⋮⋮</button><div class="t"><b>${esc(ds)}${tm}</b> <span class="muted">· ${mem.length} фото${named?` · имён принято ${named}`:''}${nsel?` · выбрано ${nsel}`:''}</span>
+      <div class="pplace">${ic('pin')}<span class="muted">Место:</span> ${crumbs(g.winner_folder)}${g.place?'':(g.mixed?' <span class="chip warn">смешанная – решите сами</span>':` <span class="faint">· ${g.share}% снимков</span>`)}
+       ${g.manual?`<span class="chip" title="Группа правилась руками и не меняется при пересчёте">${g.merged?'объединена':'закреплена вручную'}</span>`:''}${g.code?`<span class="chip ok" title="Код мероприятия">${esc(g.code)}</span>`:''}</div>
+      ${dis?`<div style="font-size:13px;color:var(--warn);margin-top:2px">${dis} фото модель отнесла к другому событию</div>`:''}${fixd?`<div style="font-size:13px;color:var(--fix);margin-top:2px">${fixd} фото уже переложены в папку большинства – проверьте</div>`:''}</div></div>
+      <div class="pact">
+      ${prev?`<button class="btn sm" data-a="pgJoinPrev" title="Присоединить к предыдущей группе: ${esc(nbr(prev))}">↑ К предыдущей</button>`:''}${next?`<button class="btn sm" data-a="pgJoinNext" title="Присоединить к следующей группе: ${esc(nbr(next))}">К следующей ↓</button>`:''}
+      <button class="btn sm" data-a="pgSelAll">${ic('check')}${nsel===mem.length?'Снять выделение':'Выделить всю группу'}</button>
+      <button class="btn sm" data-a="pgPlace" title="Папка для всех файлов группы: поиск по существующим или своя">${ic('folder')}Место…</button>
+      ${g.manual?`<button class="btn sm ghost" data-a="pgRelease" title="Снять ручную правку: группа снова собирается по времени">Вернуть автоматически</button>`:''}
       <button class="btn sm ghost" data-a="pgToggle" aria-expanded="${!!open}">${open?'Скрыть имена':'Показать имена'}</button>
       ${dis?`<button class="btn sm" data-a="pgAlign">Как остальные (${dis})</button>`:''}
       ${named<mem.length?`<button class="btn sm" data-a="pgNames" title="Переименовать фото на месте, а папку выбрать позже">${ic('text')}Принять только имена</button>`:''}
       <button class="btn sm" data-a="pgDel" title="Все фото группы – в карантин, вернуть можно из журнала">${ic('trash')}Удалить группу</button>
       <button class="btn sm pri" data-a="pgAccept">${ic('check')}Принять группу</button></div>
       <div class="thumbs">${mem.map(m=>{const it=S.byKey.get(m.key);const cls=m.fixed?'fixd':m.agree?'agr':'dis';const i=order.length;order.push(it);const p=prop(it);
-        return `<div class="th ${cls} ${it.named?'named':''} ${it.failed?'dis':''}" data-k="${esc(m.key)}" data-i="${i}" data-a="open" title="${esc(m.time)}\n${esc(p.name)}\n→ ${esc(p.folder)}${it.failed?'\nНе перенесено: '+esc(it.failed.note):''}"><img loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><button class="cbx" data-a="sel" aria-label="Выбрать">${ic('check')}</button><button class="del" data-a="del" title="Удалить это фото (в карантин)" aria-label="Удалить фото">${ic('trash')}</button><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div>
+        return `<div class="th ${cls} ${it.named?'named':''} ${it.failed?'dis':''}" data-k="${esc(m.key)}" data-i="${i}" data-a="open" title="${esc(m.time)}\n${esc(p.name)}\n→ ${esc(p.folder)}${it.failed?'\nНе перенесено: '+esc(it.failed.note):''}"><img draggable="false" loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"><button class="cbx" data-a="sel" aria-label="Выбрать">${ic('check')}</button><button class="del" data-a="del" title="Удалить это фото (в карантин)" aria-label="Удалить фото">${ic('trash')}</button><span class="flag">${m.fixed?'↺':m.agree?'✓':'!'}</span><span class="tb">${esc(m.time.slice(11,16))}</span></div>`}).join('')}</div>
       ${open?`<div class="pnames">${mem.map(m=>{const it=S.byKey.get(m.key);const p=prop(it);return `<div><span class="faint">${esc(m.time.slice(11,16))}</span><span class="rnew">${nameHTML(p.name)}<span class="faint" style="display:block">${it.named?'имя принято · ':''}${esc(p.folder)}</span></span><button class="btn sm ghost" data-a="pgEdit" data-k="${esc(m.key)}">${ic('edit')}</button></div>`}).join('')}</div>`:''}</div>`;
   }
   h+=gh||'<div class="muted" style="margin:8px 0 16px">Групп по времени съёмки нет.</div>';
   const rest=photos.filter(p=>!inGroup.has(p.key));
   const off=order.length;
-  if(rest.length)h+=`<h2>Без группы по времени <span class="muted" style="font-weight:400">${rest.length}</span></h2><p class="sub">Время съёмки неизвестно (скриншоты, фото из Telegram) или снимок один в своём часе.</p><div class="list ${S.sel.size?'selecting':''}" id="list">${rest.slice(0,S.limit).map((it,i)=>rowHTML(it,off+i)).join('')}</div>`;
+  if(rest.length)h+=`<h2>Без группы по времени <span class="muted" style="font-weight:400">${rest.length}</span></h2><p class="sub">Время съёмки неизвестно (скриншоты, фото из Telegram) или снимок один в своём событии. Любой из них можно бросить в группу.</p><div class="list ${S.sel.size?'selecting':''}" id="list">${rest.slice(0,S.limit).map((it,i)=>rowHTML(it,off+i)).join('')}</div>`;
   S._list=order.concat(rest);
   return `<div id="photoView" class="${S.sel.size?'selecting':''}">${h}</div>`;
 }
 
 /* ---------- Повторы ---------- */
-const DRULES={hint:'Подсказка Архивариуса',big:'Самый большой',new:'Самый новый',old:'Самый старый',sorted:'Лежит в разобранной папке',short:'Самый короткий путь'};
-function applyDupeRule(force){
-  if(!S.dupes)return 0;let kept=0;
-  for(const g of S.dupes){if(g._manual&&!force){kept++;continue}
-    const fs=g.files;let k=g.keep;
-    if(S.dupeRule==='big')k=fs.reduce((a,b)=>b.size>a.size?b:a).key;
-    else if(S.dupeRule==='new')k=fs.reduce((a,b)=>(b.modified||'')>(a.modified||'')?b:a).key;
-    else if(S.dupeRule==='old')k=fs.reduce((a,b)=>(b.modified||'')<(a.modified||'')?b:a).key;
-    else if(S.dupeRule==='sorted')k=(fs.find(f=>!/00_Разобрать|Разобрать/i.test(f.folder))||fs[0]).key;
-    else if(S.dupeRule==='short')k=fs.reduce((a,b)=>curPath(b).length<curPath(a).length?b:a).key;
-    g._keep=k;g._manual=false}
-  return kept;
-}
+// 2.4 А: правила «какой оставить» считает сервер (dupe_rules.py) – одно место для окна и тестов; фильтры, сортировка,
+// сравнение рядом, подсветка отличий, «оставить по правилу» для группы и для всех групп на странице, «удалить всю группу».
+const DRULES={hint:'Подсказка Архивариуса',big:'Самый большой файл',res:'Лучшее разрешение',old:'Самый старый',new:'Самый новый',long:'Самое длинное имя',short:'Самое короткое имя',main:'Лежит в «основной» папке',sorted:'Лежит в разобранной папке',shortpath:'Самый короткий путь'};
+const DSORT={hint:'Как нашёл Архивариус',save:'Больше экономия места',size:'Крупнее файлы',copies:'Больше копий',folder:'Папка А→Я'};
 const dupeLeft=g=>g.files.filter(f=>!S.dupeGone.has(f.key)&&!(S.byKey.get(f.key)||{})._done);
 const dupeGroups=()=>(S.dupes||[]).filter(g=>dupeLeft(g).length>=2);
+const dq=()=>S.dq||(S.dq={text:'',copies:2,size:0,sort:'hint'});
+function dupeFiltered(){const q=dq(),t=q.text.trim().toLowerCase().replace(/ё/g,'е');
+  let gs=dupeGroups().filter(g=>{const l=dupeLeft(g);if(l.length<q.copies)return false;if(q.size&&Math.max(...l.map(f=>+f.size||0))<q.size)return false;
+    return !t||l.some(f=>(f.name+' '+curPath(f)).toLowerCase().replace(/ё/g,'е').includes(t))});
+  const save=g=>dupeLeft(g).filter(f=>f.key!==g._keep).reduce((a,f)=>a+(+f.size||0),0);
+  const big=g=>Math.max(...dupeLeft(g).map(f=>+f.size||0));
+  if(q.sort==='save')gs=gs.slice().sort((a,b)=>save(b)-save(a));
+  else if(q.sort==='size')gs=gs.slice().sort((a,b)=>big(b)-big(a));
+  else if(q.sort==='copies')gs=gs.slice().sort((a,b)=>dupeLeft(b).length-dupeLeft(a).length);
+  else if(q.sort==='folder')gs=gs.slice().sort((a,b)=>curPath(dupeLeft(a)[0]).localeCompare(curPath(dupeLeft(b)[0]),'ru'));
+  return gs}
+async function applyDupeRule(force,scope){ // scope – группы, к которым применить (по умолчанию все); возвращает число групп, где выбор человека сохранён
+  if(!S.dupes)return 0;let kept=0;const gs=scope||S.dupes;
+  let picks=null;if(S.dupeRule!=='hint'){const r=await api('/api/app/dupes/pick',{rule:S.dupeRule,main:S.settings.dupe_main_folder||''});if(!r||!r.ok){toast('Правило не применилось: '+((r&&r.error)||''),'bad');return 0}picks=r.picks}
+  for(const g of gs){if(g._manual&&!force){kept++;continue}
+    g._keep=picks&&picks[String(g.group)]?picks[String(g.group)]:g.keep;g._manual=false}
+  return kept}
+function dupeFileHTML(g,f){const gone=S.dupeGone.has(f.key)||(S.byKey.get(f.key)||{})._done;const it={key:f.key,name:f.name,step:/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name)?'photo':''};const keep=g._keep===f.key;const df=g.diff||{};
+  const res=f.w&&f.h?`${f.w}×${f.h}`:'';const cmp=(g._cmp||[]).includes(f.key);
+  return `<div class="dfile ${keep?'keep':''} ${gone?'gone':''}" data-k="${esc(f.key)}"><label class="cmpbox" title="Отметить для сравнения (две штуки)"><input type="checkbox" data-a="dupeCmp" ${cmp?'checked':''}></label><span data-a="dupeView" title="Рассмотреть">${ficon(it)}</span><div class="t"><div><b class="${df.name?'dif':''}" style="word-break:break-word">${esc(f.name)}</b></div><div class="p">${esc(curPath(f))}</div><div class="faint"><span class="${df.size?'dif':''}">${fmtSize(f.size)}</span> · <span class="${df.modified?'dif':''}">${esc((f.modified||'').slice(0,10))||'дата?'}</span>${res?` · <span class="${df.res?'dif':''}">${res}</span>`:''}</div></div>
+   <div class="op">${gone?'<span class="chip">убран</span>':`<button class="radio ${keep?'on':''}" data-a="dupeKeep" data-k="${esc(f.key)}" aria-pressed="${keep}">${keep?'Оставить':'Оставить этот'}</button>${keep?'':'<span class="chip warn">→ в карантин</span>'}`}
+   <button class="btn sm ghost" data-a="dupeView">${ic('eye')}Рассмотреть</button></div></div>`}
 function v_dupes(){
-  let h=`<div class="top"><div><h1>Повторы</h1><p class="sub">Похожие фото (по виду картинки и времени). В каждой группе отметьте, какой файл оставить; остальные уходят в карантин – не удаляются и возвращаются из журнала. Нажмите на картинку, чтобы рассмотреть файл.</p></div></div>`;
+  let h=`<div class="top"><div><h1>Повторы</h1><p class="sub">Похожие фото (по виду картинки и времени). В каждой группе остаётся один файл – выберите его сами или правилом, остальные уходят в карантин: не удаляются и возвращаются из журнала. Отличающиеся размер, дата и разрешение подсвечены.</p></div></div>`;
   if(!S.dupes)return h+'<div class="skel" style="height:120px"></div>';
-  const gs=dupeGroups();
-  if(!gs.length)return h+'<div class="empty"><div class="e">🧹</div><b>Повторов не найдено</b></div>';
-  const extra=gs.reduce((a,g)=>a+dupeLeft(g).filter(f=>f.key!==g._keep).length,0);
-  h+=`<div class="tools"><span class="muted">Какой оставлять:</span><select class="inp" id="drule" style="width:auto;height:32px">${Object.entries(DRULES).map(([k,v])=>`<option value="${k}" ${S.dupeRule===k?'selected':''}>${v}</option>`).join('')}</select>
-   <span class="faint" style="font-size:12px">ваш выбор в группе правило не меняет</span>
-   <span class="sp" style="flex:1"></span><button class="btn sm" data-a="dupeAll">${ic('box')}Во всех группах – удалить лишние (${extra})</button></div>`;
-  h+=gs.map(g=>{const left=dupeLeft(g);const out=left.filter(f=>f.key!==g._keep).length;
-   return `<div class="dgroup" data-g="${esc(g.group)}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${plural(left.length,'файл','файла','файлов')}</b><span class="muted" style="font-size:12.5px">подсказка: ${esc(g.why)}${g._manual?' · выбрано вами':''}</span><span style="flex:1"></span><button class="btn sm" data-a="dupeOne" ${out?'':'disabled'}>Лишние – в карантин (${out})</button></div>
-   <div class="dfiles">${g.files.map(f=>{const gone=S.dupeGone.has(f.key)||(S.byKey.get(f.key)||{})._done;const it={key:f.key,name:f.name,step:/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name)?'photo':''};const keep=g._keep===f.key;
-     return `<div class="dfile ${keep?'keep':''} ${gone?'gone':''}" data-k="${esc(f.key)}"><span data-a="dupeView" title="Рассмотреть">${ficon(it)}</span><div class="t"><div><b style="word-break:break-word">${esc(f.name)}</b></div><div class="p">${esc(curPath(f))}</div><div class="faint">${fmtSize(f.size)} · ${esc((f.modified||'').slice(0,10))}</div></div>
-      <div class="op">${gone?'<span class="chip">убран</span>':`<button class="radio ${keep?'on':''}" data-a="dupeKeep" data-k="${esc(f.key)}" aria-pressed="${keep}">${keep?'Оставить':'Оставить этот'}</button>${keep?'':'<span class="chip warn">→ в карантин</span>'}`}
-      <button class="btn sm ghost" data-a="dupeView">${ic('eye')}Открыть</button></div></div>`}).join('')}</div></div>`}).join('');
+  const all=dupeGroups();
+  if(!all.length)return h+'<div class="empty"><div class="e">🧹</div><b>Повторов не найдено</b></div>';
+  const q=dq();const fl=dupeFiltered();const page=fl.slice(0,S.dupeLimit||60);
+  const extra=g=>dupeLeft(g).filter(f=>f.key!==g._keep).length;
+  const nExtra=page.reduce((a,g)=>a+extra(g),0);
+  h+=`<div class="tools dtools"><span class="muted">Правило:</span><select class="inp" id="drule" style="width:auto;height:32px">${Object.entries(DRULES).map(([k,v])=>`<option value="${k}" ${S.dupeRule===k?'selected':''}>${v}</option>`).join('')}</select>
+    ${S.dupeRule==='main'?`<input class="inp" id="dmain" style="width:260px;height:32px" placeholder="Основная папка, например Основной архив/Фото" value="${esc(S.settings.dupe_main_folder||'')}" title="Файл из этой папки (или внутри неё) остаётся">`:''}
+    <button class="btn sm" data-a="dupeRuleAll" title="Выбрать файл по правилу в каждой группе, ничего не удаляя">Применить ко всем группам на странице (${page.length})</button>
+    <span class="faint" style="font-size:12px">ваш выбор в группе «Применить» не трогает; «Выбрать заново» – перезапишет</span><span style="flex:1"></span>
+    <button class="btn sm" data-a="dupeRuleForce" title="Перезаписать и ваш выбор в группах на странице">Выбрать заново по правилу</button>
+    <button class="btn sm" data-a="dupeAll">${ic('box')}Убрать лишние в группах на странице (${nExtra})</button></div>
+   <div class="tools dtools"><input class="inp" id="dtext" style="width:220px;height:32px" placeholder="Фильтр: имя или папка" value="${esc(q.text)}">
+    <label class="faint">Копий не меньше <select class="inp" id="dcop" style="width:auto;height:32px">${[2,3,4,5].map(n=>`<option ${q.copies===n?'selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="faint">Файл не меньше <select class="inp" id="dsiz" style="width:auto;height:32px">${[[0,'любой'],[100e3,'100 КБ'],[1e6,'1 МБ'],[5e6,'5 МБ'],[20e6,'20 МБ']].map(o=>`<option value="${o[0]}" ${q.size===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+    <label class="faint">Порядок <select class="inp" id="dsort" style="width:auto;height:32px">${Object.entries(DSORT).map(([k,v])=>`<option value="${k}" ${q.sort===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <span class="faint">Групп: ${fl.length}${fl.length!==all.length?' из '+all.length:''}</span></div>`;
+  if(!fl.length)return h+'<div class="empty"><div class="e">🔎</div>По фильтру групп нет.</div>';
+  h+=page.map(g=>{const left=dupeLeft(g);const out=extra(g);const sv=left.filter(f=>f.key!==g._keep).reduce((a,f)=>a+(+f.size||0),0);const nc=(g._cmp||[]).filter(k=>left.some(f=>f.key===k)).length;
+   return `<div class="dgroup" data-g="${esc(g.group)}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${plural(left.length,'файл','файла','файлов')}</b><span class="muted" style="font-size:12.5px">подсказка: ${esc(g.why)}${g._manual?' · выбрано вами':''} · лишние ${fmtSize(sv)}</span><span style="flex:1"></span>
+    <button class="btn sm" data-a="dupeCompare" ${left.length>=2?'':'disabled'} title="Две отмеченные галочкой (или первые две) рядом">Сравнить${nc===2?' отмеченные':''}</button>
+    <button class="btn sm" data-a="dupeRuleOne" title="Оставить файл по правилу «${esc(DRULES[S.dupeRule])}»">Оставить по правилу</button>
+    <button class="btn sm" data-a="dupeOne" ${out?'':'disabled'}>Лишние – в карантин (${out})</button>
+    <button class="btn sm danger" data-a="dupeWhole" title="В карантин все файлы группы, не останется ни одного">Удалить всю группу</button></div>
+   <div class="dfiles">${g.files.map(f=>dupeFileHTML(g,f)).join('')}</div></div>`}).join('');
+  if(fl.length>page.length)h+=`<div style="text-align:center;margin:12px"><button class="btn" data-a="dupeMore">Показать ещё (${fl.length-page.length})</button></div>`;
   return h;
 }
+function dupeImg(f,big){return /\.(jpe?g|png|heic|webp|gif)$/i.test(f.name)?`<img class="bigprev" draggable="false" alt="" title="Нажмите, чтобы увеличить" onclick="this.classList.toggle('zoom')" src="/api/thumb?key=${encodeURIComponent(f.key)}${big?'&big=1':''}">`:''}
+function dupeFull(el,key){ // превью показывается сразу из уже загруженной миниатюры, затем подменяется крупным кадром
+  if(!el)return;const im=new Image();im.onload=()=>{if(el.isConnected)el.src=im.src};im.src='/api/thumb?key='+encodeURIComponent(key)+'&big=1'}
 function dupeView(f){
-  const isImg=/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name);
+  const isImg=/\.(jpe?g|png|heic|webp|gif)$/i.test(f.name);const drv=f.id&&!/^sbx|^sandbox/.test(f.id);
   openModal(`<div class="dlg" style="max-width:760px"><div class="dh"><b style="word-break:break-word">${esc(f.name)}</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
-   ${isImg?`<img class="bigprev" alt="" title="Нажмите, чтобы увеличить" onclick="this.classList.toggle('zoom')" src="/api/thumb?key=${encodeURIComponent(f.key)}&big=1">`:'<div id="dvText"><div class="skel" style="height:160px"></div></div>'}
-   <div class="where" style="margin-top:10px"><div><b>Где лежит:</b> ${esc(curPath(f))}</div><div>${fmtSize(f.size)} · изменён ${esc((f.modified||'').slice(0,10))}</div></div></div>
-   <div class="df"><button class="btn" data-a="openFile" data-k="${esc(f.key)}" data-id="${esc(f.id||'')}">${ic('eye')}Открыть файл</button>${LOCALWIN?`<button class="btn ghost" data-a="revealFile" data-k="${esc(f.key)}">${ic('folder')}Показать в папке</button>`:''}${f.id&&!/^sbx|^sandbox/.test(f.id)&&LOCALWIN?`<a class="btn ghost" href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view" target="_blank" rel="noopener">${ic('link')}На Google Диске</a>`:''}<span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
-  if(!isImg)api('/api/preview?key='+encodeURIComponent(f.key)).then(d=>{const e=$('#dvText');if(e)e.innerHTML=d&&d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>'});
+   ${isImg?dupeImg(f,false):'<div id="dvText"><div class="skel" style="height:160px"></div></div>'}
+   <div class="where" style="margin-top:10px"><div><b>Где лежит:</b> ${esc(curPath(f))}</div><div>${fmtSize(f.size)}${f.w?` · ${f.w}×${f.h}`:''} · изменён ${esc((f.modified||'').slice(0,10))}</div></div></div>
+   <div class="df"><button class="btn" data-a="openFile" data-k="${esc(f.key)}" data-id="${esc(f.id||'')}" title="В программе по умолчанию на этом компьютере">${ic('eye')}Открыть файл</button>${LOCALWIN?`<button class="btn ghost" data-a="revealFile" data-k="${esc(f.key)}">${ic('folder')}Показать в папке</button>`:''}${drv?`<button class="btn ghost" data-a="openDrive" data-k="${esc(f.key)}" data-id="${esc(f.id)}" title="В браузере по умолчанию">${ic('link')}На Google Диске</button>`:''}<span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
+  if(isImg)dupeFull($('.bigprev'),f.key);
+  else api('/api/preview?key='+encodeURIComponent(f.key)).then(d=>{const e=$('#dvText');if(e)e.innerHTML=d&&d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>'});
+}
+function dupeCompare(g,ks){ // два файла рядом, отличающееся подсвечено
+  const fs=ks.map(k=>g.files.find(f=>f.key===k)).filter(Boolean);if(fs.length<2){toast('Нужно два файла','warn');return}
+  const [a,b]=fs;const rows=[['Имя',f=>esc(f.name),a.name!==b.name],['Папка',f=>esc(curPath(f)),curPath(a)!==curPath(b)],['Размер',f=>fmtSize(f.size)+' ('+fmtN(f.size)+' Б)',a.size!==b.size],
+    ['Изменён',f=>esc((f.modified||'').slice(0,19).replace('T',' '))||'—',(a.modified||'')!==(b.modified||'')],['Разрешение',f=>f.w?`${f.w}×${f.h}`:'—',(a.w*a.h)!==(b.w*b.h)]];
+  openModal(`<div class="dlg" style="max-width:1000px"><div class="dh"><b>Сравнение рядом</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db"><div class="cmp">${fs.map(f=>`<div data-k="${esc(f.key)}">${dupeImg(f,false)||'<div class="faint">Не картинка – превью нет.</div>'}<div style="text-align:center;margin-top:8px"><button class="radio ${g._keep===f.key?'on':''}" data-a="dupeKeepCmp" data-g="${esc(g.group)}" data-k="${esc(f.key)}">${g._keep===f.key?'Оставить':'Оставить этот'}</button></div></div>`).join('')}</div>
+   <table class="cmpt"><tbody>${rows.map(r=>`<tr class="${r[2]?'d':''}"><th>${r[0]}</th><td>${r[1](a)}</td><td>${r[1](b)}</td></tr>`).join('')}</tbody></table><p class="faint" style="font-size:12.5px">Жёлтым подсвечено то, что различается. Этот экран ничего не меняет, пока вы не нажмёте «Оставить этот» и затем «Лишние – в карантин».</p></div>
+   <div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
+  $$('.cmp img').forEach((im,i)=>dupeFull(im,fs[i].key));
 }
 function fmtSize(b){b=+b||0;return b>1e6?(b/1e6).toFixed(1)+' МБ':b>1e3?Math.round(b/1e3)+' КБ':b+' Б'}
 
@@ -1024,9 +1123,9 @@ function v_rules(){
   if(S.ruleTab==='lessons')return h+`<div class="card"><div class="muted" style="font-size:13px;margin-bottom:8px">Этот блок собирается сам из ваших ручных правок. Включать и выключать уроки – на странице <a href="#/lessons">Уроки ИИ</a>.</div><pre class="prompt">${esc(R.lessons||'Уроков пока нет.')}</pre></div>`;
   if(S.ruleTab==='preview'){const P=S.preview;
     return h+`<div class="card"><div class="muted" style="font-size:13px;margin-bottom:8px">Пример для одного файла из разбора${P&&P.name?`: <b>${esc(P.name)}</b>`:''}${P&&P.tokens?` · около ${fmtN(P.tokens)} токенов`:''}. Сначала общая часть (правила, уроки, формат ответа), потом задание по файлу.</div>
-     ${P?`<h4 class="faint">Общая часть</h4><pre class="prompt">${esc(P.system)}</pre><h4 class="faint" style="margin-top:10px">Задание по файлу</h4><pre class="prompt">${esc(P.user)}</pre>`:'<div class="skel" style="height:200px"></div>'}</div>`}
+     ${P?`<h4 class="faint">Общая часть</h4><pre class="prompt">${esc(P.system)}</pre><h4 class="faint" style="margin-top:10px">Задание по файлу</h4><div class="muted" style="font-size:13px;margin:2px 0 6px">Это пример того, что получает модель по одному файлу: <b>key</b> – внутренний идентификатор файла, дальше его имя, текст, соседние файлы и кандидаты-папки.</div><pre class="prompt">${esc(P.user)}</pre>`:'<div class="skel" style="height:200px"></div>'}</div>`}
   const p=R.prompts.find(x=>x.id===S.ruleTab)||R.prompts[0];
-  if(p.draft){const d=p.draft_chars-p.chars;h+=`<div class="card" style="border-color:var(--acc);margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b>Готова новая редакция этих правил – пока не действует</b><div class="muted" style="font-size:13px">${fmtN(p.draft_chars)} знаков ≈ ${fmtN(p.draft_tokens)} токенов (сейчас ${fmtN(p.chars)}; ${d<0?'короче на '+fmtN(-d):'длиннее на '+fmtN(d)}). Что изменено и почему – в отчёте в переписке с Claude. Включите, когда согласуете: нынешние правила сохранятся в истории, их можно вернуть.</div></div>
+  if(p.draft){const d=p.draft_chars-p.chars;h+=`<div class="card" style="border-color:var(--acc);margin-bottom:12px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b>Готова новая редакция этих правил – пока не действует</b><div class="muted" style="font-size:13px">${fmtN(p.draft_chars)} знаков ≈ ${fmtN(p.draft_tokens)} токенов (сейчас ${fmtN(p.chars)}; ${d<0?'короче на '+fmtN(-d):'длиннее на '+fmtN(d)}). Что изменено – сравните с нынешним текстом ниже (раздел «Выученное из ваших правок» появляется после кнопки «Встроить уроки в правила» на странице «Уроки ИИ»). Включите, когда согласуете: нынешние правила сохранятся в истории, их можно вернуть.</div></div>
    <button class="btn" data-a="ruleDraftShow">${S.ruleDraftShow?'Скрыть новую редакцию':'Показать новую редакцию'}</button><button class="btn pri" data-a="ruleUseDraft" data-id="${p.id}">${ic('check')}Включить новую редакцию</button></div>
    ${S.ruleDraftShow?`<pre class="prompt" style="margin-top:10px">${esc(p.draft)}</pre>`:''}</div>`}
   h+=`<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>${esc(p.title)}</b><span class="faint" style="font-size:12px">${esc(p.used_by)} · ${fmtN(p.chars)} знаков ≈ ${fmtN(p.tokens)} токенов · файл ${esc(p.file)}</span></div>
@@ -1040,7 +1139,9 @@ function updWatch(){api('/api/app/update/status').then(d=>{const b=$('#updProg')
   if(d.busy||d.started)setTimeout(updWatch,1000)}).catch(()=>{})}
 function checkVersion(force){api('/api/app/version'+(force?'?force=1':'')).then(v=>{S.version=v&&!v.error?v:(v||{});if(S.view==='settings'||S.view==='overview')softRender()})}
 function v_lessons(){
-  let h=`<div class="top"><div><h1>Уроки ИИ</h1><p class="sub">Правила, которые программа вывела из ваших ручных правок (имя, тип, метка Вх/Исх, папка): правка, повторённая хотя бы дважды, становится уроком. Включённые уроки проверка применяет сразу, а модели получают их в подсказке – текст «Модель получает» ниже. Выключите то, что выведено неверно.</p></div><div class="sp"></div><button class="btn" data-a="rebuildLessons">${ic('spark')}Пересобрать из правок</button></div>`;
+  let h=`<div class="top"><div><h1>Уроки ИИ</h1><p class="sub">Правила, которые программа вывела из ваших ручных правок (имя, тип, метка Вх/Исх, папка): правка, повторённая хотя бы дважды, становится уроком. Включённые уроки проверка применяет сразу, а модели получают их в подсказке – текст «Модель получает» ниже. Выключите то, что выведено неверно.</p></div><div class="sp"></div><button class="btn" data-a="rebuildLessons" data-tip="Заново прочитать ваши ручные правки и пересчитать уроки">${ic('spark')}Пересобрать из правок</button><button class="btn" data-a="ai24Embed" data-tip="Черновик «Правил для ИИ» с разделом уроков">${ic('text')}Встроить уроки в правила</button></div>
+   <div class="card" style="margin-bottom:12px;font-size:13px"><div><b>Пересобрать из правок</b> – программа заново читает все ваши ручные правки (журнал <span class="faint">user_examples.jsonl</span> и решения <span class="faint">decisions.jsonl</span>) и пересчитывает по ним уроки. Результат записывается в <span class="faint">learned_rules.json</span>; что вы уже включили или выключили, сохраняется. Файлы она не трогает. Нажимайте после того, как поработали в «Разборе» и вручную поправили много имён и папок: повторяющиеся правки станут новыми уроками.</div>
+   <div style="margin-top:8px"><b>Встроить уроки в правила</b> – собирает черновик «Правил для ИИ» с разделом «Выученное из ваших правок». Черновик можно прочитать, поправить и включить кнопкой «Включить новую редакцию» (прежние правила сохранятся в истории). Сейчас уроки и без этого сами попадают в подсказку модели; встроенные в правила становятся постоянным текстом, и тогда автоматическая подстановка этих же уроков отключается, чтобы они не повторялись. Новые уроки после встраивания попадут в правила только при следующем нажатии.</div></div>`;
   if(S.lessons&&S.lessons.length){const on=S.lessons.filter(r=>r.on!==false).length;h+=`<div class="muted" style="margin:-4px 0 10px">Всего уроков: <b>${S.lessons.length}</b>, включено: <b>${on}</b>. В подсказку модели идут первые 12 включённых.</div>`}
   if(!S.lessons)return h+'<div class="skel" style="height:160px"></div>';
   if(!S.lessons.length)return h+'<div class="empty"><div class="e">🌱</div>Пока мало правок для правил: нужно хотя бы два одинаковых исправления.</div>';
@@ -1090,7 +1191,8 @@ function v_settings(){
   ${num('cap_disagree','Потолок, когда модели спорят','Gemma, Qwen и Haiku предлагают разные папки.',40,95)}
   ${tog('autofix_direction','Исправлять Вх/Исх по тексту','Если шапка, подпись или адресат ясно говорят о направлении – метка в имени исправляется сама (видно в «Почему»).')}
   ${tog('autofix_temple','Добавлять храм в отчёты благочиний','«…_из_Храм-Святителя-Николая…» вместо благочиния, если храм назван в тексте.')}
-  ${num('photo_gap_min','Разрыв между фото одного события','Снимки ближе этого интервала – одна группа.',20,240,10,' мин')}
+  <div class="set"><div><b>Разрыв между фото одного события</b></div><div class="d">Снимки ближе этого интервала – одна группа. Любое число минут (до 30 суток), группы пересчитываются сразу.</div><div class="c" style="min-width:300px">${gapCtl()}</div></div>
+  <div class="set"><div><b>Хранилище фото</b></div><div class="d">Папка для раскладки фото по мероприятиям (например E:\\Pictures from Google Photos). Пусто – режим выключен. Работа с ним – в разделе «Фото» → «Хранилище фото».</div><div class="c" style="min-width:300px;display:flex;gap:6px"><input class="inp" id="stPath" value="${esc(s.photo_store||'')}" placeholder="E:\\Pictures from Google Photos"><button class="btn" data-a="stPathSave">Сохранить</button></div></div>
   <h2>Перенос на Диске</h2>
   ${tog('exec_now','Переносить сразу','Включено – при «Принять» файл сразу переносится и переименовывается на Диске, с журналом и откатом. Выключено – решения только записываются (в «Разборе», «Фото» и «Загрузках»), а файлы переносятся кнопкой «Перенести сейчас» на «Обзоре».')}
   <div class="set"><div><b>Папка загрузок</b></div><div class="d">Куда кладутся файлы, перетащенные в окно или загруженные с телефона.</div><div class="c" style="min-width:280px"><input class="inp" data-settext="inbox_folder" value="${esc(s.inbox_folder||'')}"></div></div>
@@ -1104,6 +1206,8 @@ function v_settings(){
   <div class="set"><div><b>Эталон архива</b></div><div class="d">Папка, по образцу которой раскладываются файлы при переборе. Пусто – архив на Google Диске.</div><div class="c" style="min-width:280px"><div class="pick"><input class="inp" id="setEtalon" data-settext="etalon" value="${esc(s.etalon||'')}"><button class="btn" data-a="fsPick" data-t="setEtalon">Выбрать…</button></div></div></div>
   ${tog('sort_copy','Копировать, а не переносить','При переборе папки с компьютера файлы копируются в архив, исходная папка остаётся как была. Для папки на самом Google Диске файлы всегда переносятся внутри Диска.')}
   <div class="set"><div><b>Главный диск архива</b></div><div class="d">Папки без названия диска считаются папками этого диска.</div><div class="c" style="min-width:220px"><input class="inp" data-settext="main_root" value="${esc(s.main_root||'')}"></div></div>
+  <h2>Хранилища</h2>
+  ${ai24StoragesCard()}
   <h2>Плановая обработка</h2>
   ${schedCard()}
   <h2>ИИ</h2>
@@ -1131,8 +1235,8 @@ function schedStateText(st){
   if(!st)return '';
   if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
   if(!st.reason)return 'Запусков ещё не было.';
-  const ok=st.reason==='время вышло'||st.reason==='очередь пуста';
-  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
+  const ok=['время вышло','очередь пуста','готово'].includes(st.reason),skipped=st.reason==='пропущено пользователем';
+  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
 function schedEstHtml(){
   const d=S.sched,e=S.schedEst||d,q=e.queue,es=e.estimate,f=S.sf;
   if(S.schErr)return `<span class="chip bad">${esc(S.schErr)}</span>`;
@@ -1158,12 +1262,13 @@ function schedInner(){
     <label class="chk"><input type="checkbox" data-sch="redo_on_new_rules" ${f.redo_on_new_rules?'checked':''}> …и по тому, что решалось по прежним правилам (до последней правки правил для ИИ; у старых записей редакция неизвестна)</label></div>
    <div class="frow"><label>Что брать первым</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select class="inp" style="max-width:240px" data-sch="priority">${d.priorities.map(o=>`<option ${f.priority===o?'selected':''}>${esc(o)}</option>`).join('')}</select>
      <select class="inp" style="max-width:300px" data-sch="model" title="Модель">${[['','Как в программе: '+esc(d.model)],['gemma4:26b-a4b','Gemma – быстрее'],['qwen3.8:27b','Qwen – внимательнее, примерно в 4 раза медленнее']].map(o=>`<option value="${o[0]}" ${(f.model||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div></div>
+   ${ai24SchedExtra(f,d,st,run)}
    <div class="suggest" style="margin-top:12px;display:block"><div id="schEst">${schedEstHtml()}</div></div>
-   ${d.busy&&!run?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
-   <div style="margin-top:10px;font-size:13px">${schedStateText(Object.assign({},st,{stop_requested:st.stop_requested}))}</div>
+   ${d.busy&&!run&&(f.mode||'files')!=='links'?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
+   <div style="margin-top:10px;font-size:13px">${schedStateText(Object.assign({},st,{stop_requested:st.stop_requested}))}${ai24SchedLinks(st)}</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button class="btn pri" data-a="schSave">${ic('check')}${+f.every_days?'Сохранить и включить расписание':'Сохранить (только вручную)'}</button>
-    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
+    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox&&(f.mode||'files')!=='links'?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
     ${s0.enabled?`<button class="btn ghost" data-a="schOff">Выключить расписание</button>`:''}</div>
    ${d.sandbox?'<div class="faint" style="font-size:12px;margin-top:6px">Песочница: модель и планировщик Windows не запускаются, команда только собирается.</div>':''}
   </div></div>`}
@@ -1257,7 +1362,7 @@ function markRows(){$$('#view .row[data-i], #view .th[data-i]').forEach(r=>{cons
 function renderBulk(){
   const b=$('#bulk');const n=S.sel.size;
   if(!n){b.classList.remove('on');return}
-  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bName" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('trash')}Удалить</button><button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
+  b.innerHTML=`<b>Выбрано ${n}</b><button class="btn sm pri" data-a="bAccept">${ic('check')}Принять</button><button class="btn sm" data-a="bFolder">${ic('folder')}В папку…</button><button class="btn sm" data-a="bName" title="Переименовать на месте, папку выбрать позже">${ic('text')}Только имя</button><button class="btn sm" data-a="bDefer">${ic('clock')}Позже</button><button class="btn sm" data-a="bQuar">${ic('trash')}Удалить</button>${S.view==='photos'&&S.photoMode!=='store'?phBulk():''}<button class="btn sm" data-a="bClear" aria-label="Снять выбор">${ic('x')}</button>`;
   b.classList.add('on');
 }
 
@@ -1493,10 +1598,11 @@ async function aiWizard(step){
    <div class="ainote">Сейчас выбрано: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?' · '+esc(a.model):''}.</div></div></div>`);
   $$('[data-ai]').forEach(b=>b.onclick=()=>b.dataset.ai==='ollama'?aiLocal():aiCloud(b.dataset.ai));
 }
-async function openFile(key,id,reveal){ // 13.12: посмотреть документ целиком – в его программе на этом ПК, с телефона – на Google Диске
+async function openFile(key,id,reveal){ // файл – в программе по умолчанию на этом ПК (os.startfile, без браузера); нет на месте – на Google Диске браузером по умолчанию
   if(LOCALWIN){const r=await api('/api/app/openfile?key='+encodeURIComponent(key)+(reveal?'&reveal=1':''));
     if(r&&r.ok){toast(r.revealed?(reveal?'Показал файл в папке':'Это программа или скрипт – показал в папке, сам не запускаю'):'Открываю файл…');return}
-    if(!id||/^sbx|^sandbox/.test(id)){toast((r&&r.error)||'Файл не открылся','bad');return}}
+    if(r&&r.can_drive&&!reveal){toast('Файла нет на месте – открываю на Google Диске','warn');openDrive(key);return}
+    toast((r&&r.error)||'Файл не открылся','bad');return}
   if(id&&!/^sbx|^sandbox/.test(id))window.open('https://drive.google.com/file/d/'+encodeURIComponent(id)+'/view','_blank','noopener');
   else toast('Открыть файл можно на компьютере с программой','warn')}
 const openBtns=(key,id)=>`<div class="obtns"><button class="btn sm" data-a="openFile" data-k="${esc(key)}" data-id="${esc(id||'')}">${ic('eye')}Открыть файл</button>${LOCALWIN?`<button class="btn sm ghost" data-a="revealFile" data-k="${esc(key)}">${ic('folder')}Показать в папке</button>`:''}</div>`;
@@ -1632,11 +1738,11 @@ function palette(){
   draw();setTimeout(()=>$('#pq').focus(),30);
 }
 function help(){openModal(`<div class="dlg"><div class="dh"><b>Горячие клавиши</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db"><table class="help">
- ${[['J / K или ↓ / ↑','следующий / предыдущий файл'],['Enter',EX()?'принять и перенести':'принять (перенос – позже)'],['E','изменить имя и папку'],['Пробел','подробности'],['X','выбрать файл'],['Shift + X','выбрать все'],['S','отложить'],['L','оставить как есть'],['Q','в карантин'],['Z','отменить последнее'],['1–6','вкладки разбора'],['/','поиск в списке'],['Ctrl + K','поиск и команды'],['Esc','закрыть']].map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join('')}
+ ${[['J / K или ↓ / ↑','следующий / предыдущий файл'],['Enter',EX()?'принять и перенести':'принять (перенос – позже)'],['E','изменить имя и папку'],['Пробел','подробности'],['X','выбрать файл'],['Shift + X','выбрать все'],['S','отложить'],['L','оставить как есть'],['Q','в карантин'],['Z','отменить последнее'],['Фото: Ctrl + A','выбрать все снимки на экране'],['Фото: N','выбранные – в новую группу'],['Фото: G','выбранные – в группу из списка'],['Фото: Ctrl / Shift + клик','добавить к выбору / выбрать диапазон'],['Фото: рамка','зажать мышь на пустом месте и провести по снимкам'],['Фото: Esc','отменить перетаскивание или рамку'],['1–6','вкладки разбора'],['/','поиск в списке'],['Ctrl + K','поиск и команды'],['Esc','закрыть']].map(r=>`<tr><td><kbd>${r[0]}</kbd></td><td>${r[1]}</td></tr>`).join('')}
  </table><p class="muted" style="font-size:13px">На телефоне: смахните карточку вправо – принять, влево – отложить. Долгое нажатие – меню.</p></div></div>`)}
 function moreSheet(){
   const it=(v,icon,t)=>`<button class="ni" data-go="${v}" style="min-height:48px;font-size:15px">${ic(icon,'l')}${t}</button>`;
-  openModal(`<div class="dlg"><div class="dh"><b>Ещё</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">${it('dupes','copy','Повторы')+it('inbox','upload','Загрузки')+it('journal','history','Журнал и откат')+it('shortcuts','link','Ярлыки Вх/Исх')+it('lessons','spark','Уроки ИИ')+it('rules','text','Правила для ИИ')+it('settings','gear','Настройки')}</div></div>`);
+  openModal(`<div class="dlg"><div class="dh"><b>Ещё</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">${it('dupes','copy','Повторы')+it('inbox','upload','Загрузки')+it('journal','history','Журнал и откат')+it('shortcuts','link','Ярлыки Вх/Исх')+it('links','link','Связи')+it('structure','folder','Структура')+it('lessons','spark','Уроки ИИ')+it('rules','text','Правила для ИИ')+it('settings','gear','Настройки')}</div></div>`);
 }
 function toggleTheme(){const d=document.documentElement.dataset.theme==='dark';setLook('theme',d?'light':'dark')}
 function go(h){closeModal().then(()=>{if(location.hash==='#/'+h)route();else location.hash='#/'+h})}
@@ -1664,10 +1770,13 @@ function xhrUpload(url,file,onp){return new Promise((res,rej)=>{const x=new XMLH
   x.onload=()=>x.status<300?res(x.responseText):rej(new Error(x.status));x.onerror=()=>rej(new Error('сеть'));x.send(file)})}
 function drawUploads(){if(S.view==='inbox'){const y=$('#main').scrollTop;render();$('#main').scrollTop=y}}
 let dragN=0;
-addEventListener('dragenter',e=>{if(![...(e.dataTransfer||{}).types||[]].includes('Files'))return;e.preventDefault();dragN++;$('#drop').classList.add('on')});
+// 2.4: файл из проводника принимается только на вкладке «Загрузки»; на остальных экранах бросок ничего не разбирает
+// (но и не даёт браузеру открыть файл вместо программы). Миниатюры из окна «вытащить» нельзя – нативный drag отключён.
+addEventListener('dragenter',e=>{if(![...(e.dataTransfer||{}).types||[]].includes('Files'))return;e.preventDefault();if(S.view!=='inbox')return;dragN++;$('#drop').classList.add('on')});
 addEventListener('dragover',e=>{if([...(e.dataTransfer||{}).types||[]].includes('Files'))e.preventDefault()});
 addEventListener('dragleave',e=>{if(--dragN<=0){dragN=0;$('#drop').classList.remove('on')}});
-addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').classList.remove('on');if(e.dataTransfer&&e.dataTransfer.files.length)uploadFiles(e.dataTransfer.files)});
+addEventListener('drop',e=>{e.preventDefault();dragN=0;$('#drop').classList.remove('on');const fs=e.dataTransfer&&e.dataTransfer.files;if(!fs||!fs.length)return;
+  if(S.view==='inbox')uploadFiles(fs);else toast('Файлы из проводника принимаются только на вкладке «Загрузки». Здесь ничего не разбирается.','warn')});
 $('#filepick').addEventListener('change',e=>{uploadFiles(e.target.files);e.target.value=''});
 
 /* ---------- единый обработчик кликов ---------- */
@@ -1688,7 +1797,9 @@ document.addEventListener('click',async e=>{
    aiUseLocal:()=>{const l=$('#aiLm').value,v=$('#aiLv').value;const have=(S.ai.ollama.models||[]);if(!have.includes(l)||!have.includes(v)){toast('Сначала скачайте модель: «Скачать выбранные модели»','warn');return}api('/api/app/ai/use',{p:'ollama',model:l,vision:v}).then(u=>{if(u.error||u.ok===false){toast(u.error||'не сохранилось','warn');return}aiLoad().then(()=>{closeModal();toast('Готово: ИИ работает на этом компьютере · '+l);if(S.view==='settings')render()})})},
    pick:()=>$('#filepick').click(),
    closePeek:()=>closePeek(),
-   open:()=>{if(it){if(S.sel.size){toggleSel(it.key);return}openPeek(it.key)}},
+   open:()=>{if(it){if(S.view==='photos'&&(e.ctrlKey||e.metaKey)){toggleSel(it.key);S._anchor=it.key;return}
+     if(S.view==='photos'&&e.shiftKey&&S._anchor){rangeSel(S._anchor,it.key);return}
+     if(S.sel.size){toggleSel(it.key);S._anchor=it.key;return}S._anchor=it.key;openPeek(it.key)}},
    sel:()=>it&&toggleSel(it.key),
    selAll:()=>{(S._list||[]).slice(0,S.limit).forEach(i=>S.sel.add(i.key));markRows();renderBulk()},
    accept:()=>{const x=it||(S.peek&&S.byKey.get(S.peek));x&&decide([x.key],'move')},
@@ -1735,12 +1846,6 @@ document.addEventListener('click',async e=>{
    ibDel:async()=>{const r=await api('/api/app/inbox/delete',{batch:a.dataset.b,name:a.dataset.n});toast(r&&r.ok?'Удалено в карантин – вернуть можно из журнала':'Не удалилось: '+((r&&(r.error||r.note))||''),r&&r.ok?'':'bad');S.journal=null;loadInbox()},
    ibDelAll:()=>confirmDlg('Удалить все файлы пачки без разбора?','<p class="muted" style="margin-top:0">Файлы уйдут в карантин своего диска («_Карантин_Архивариус»). Вернуть любой можно из «Журнала и отката».</p>','Удалить все',async()=>{const r=await api('/api/app/inbox/delete',{batch:a.dataset.b,all:true});toast(r&&r.ok?`Удалено в карантин: ${r.deleted.length}`:'Не удалилось: '+((r&&(r.error||r.note))||''),r&&r.ok?'':'bad');S.journal=null;loadInbox()}),
    openFile:()=>openFile(a.dataset.k,a.dataset.id),revealFile:()=>openFile(a.dataset.k,'',true),
-   dupeKeep:()=>{const gr=S.dupes.find(x=>String(x.group)===a.closest('[data-g]').dataset.g);if(gr){gr._keep=a.dataset.k;gr._manual=true;render()}},
-   dupeView:()=>{const gr=S.dupes.find(x=>String(x.group)===a.closest('[data-g]').dataset.g);const f=gr&&gr.files.find(x=>x.key===a.closest('[data-k]').dataset.k);f&&dupeView(f)},
-   dupeOne:()=>{const gr=S.dupes.find(x=>String(x.group)===a.closest('[data-g]').dataset.g);if(!gr)return;const ks=dupeLeft(gr).map(f=>f.key).filter(k=>k!==gr._keep);
-     confirmDlg(`Удалить ${plural(ks.length,'файл','файла','файлов')}?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}, насовсем ничего не удаляется.</p>`,'Удалить',()=>dupeQuar(ks))},
-   dupeAll:()=>{const gs=dupeGroups();const ks=gs.flatMap(g=>dupeLeft(g).map(f=>f.key).filter(k=>k!==g._keep));
-     confirmDlg(`Удалить ${plural(ks.length,'файл','файла','файлов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">В каждой группе остаётся отмеченный файл (правило «${esc(DRULES[S.dupeRule])}» или ваш выбор). Насовсем ничего не удаляется: вернуть можно из журнала.</p>`,'Удалить',()=>dupeQuar(ks),true)},
    analyze:async()=>{a.disabled=true;a.textContent='Запускаю…';const r=await api('/api/app/inbox/analyze',{batch:a.dataset.b});if(r.error)toast('Не запустилось: '+r.error,'bad');S.inbox=null;loadInbox()},
    fsPick:()=>fsPick(a.dataset.t),
    fsGo:()=>api('/api/app/fs?path='+encodeURIComponent(a.dataset.p||'')).then(d=>closeModal().then(()=>fsPickDraw(d))),
@@ -1786,6 +1891,8 @@ document.addEventListener('click',async e=>{
    setTog:async()=>{const k=a.dataset.k;const v=!a.classList.contains('on');a.classList.toggle('on',v);S.settings[k]=v;if(k==='exec_now')S.pend=null;S.stats=null;await api('/api/app/settings',{[k]:v});load(true)},
    setVal:async()=>{S.settings[a.dataset.k]=a.dataset.v;await api('/api/app/settings',{[a.dataset.k]:a.dataset.v});render()},
    ...schedActs(a),
+   ...phActs(a,e),
+   ...ai24Acts(a),
   }[A];
   if(run){e.preventDefault();run()}
 });
@@ -1817,13 +1924,19 @@ document.addEventListener('contextmenu',e=>{const row=e.target.closest('#list .r
 document.addEventListener('input',e=>{
   if(e.target.id==='flt'){S.filter=e.target.value;S.focus=-1;const pos=e.target.selectionStart;softRender();const f=$('#flt');f.focus();f.setSelectionRange(pos,pos)}
   if(e.target.id==='ruleText')S.ruleDirty=true;
+  if(e.target.id==='dtext'){dq().text=e.target.value;const pos=e.target.selectionStart;S.dupeLimit=60;softRender();const f=$('#dtext');if(f){f.focus();f.setSelectionRange(pos,pos)}}
+  if(e.target.id==='gapIn'){const t=$('#gapTxt');if(t)t.textContent=gapText(e.target.value)}
   if(e.target.dataset.set){const k=e.target.dataset.set,v=+e.target.value;S.settings[k]=v;const o=$('#v_'+k);if(o)o.textContent=v+(k==='photo_gap_min'?' мин':'%');saveSetting(k,v)}
 });
 const saveSetting=debounce((k,v)=>api('/api/app/settings',{[k]:v}).then(()=>{S.groups=null;load(true)}),500);
 document.addEventListener('change',e=>{
   if(e.target.id==='sort'){S.sort=e.target.value;localStorage.setItem('arh.sort',S.sort);softRender()}
   if(e.target.id==='grp'){S.grp=e.target.value;localStorage.setItem('arh.grp2',S.grp);softRender()}
-  if(e.target.id==='drule'){S.dupeRule=e.target.value;const kept=applyDupeRule();render();if(kept)toast(`Правило применено. Группы, где вы выбрали сами, не тронуты: ${kept}`)}
+  if(e.target.id==='drule')dupeRuleChange(e.target.value);
+  if(e.target.id==='dmain'){S.settings.dupe_main_folder=e.target.value.trim();api('/api/app/settings',{dupe_main_folder:S.settings.dupe_main_folder}).then(()=>dupeRuleChange('main'))}
+  if(e.target.id==='dcop'){dq().copies=+e.target.value;render()}
+  if(e.target.id==='dsiz'){dq().size=+e.target.value;render()}
+  if(e.target.id==='dsort'){dq().sort=e.target.value;render()}
   if(e.target.id==='sortPath'){S.sortPath=e.target.value.trim();sortInfo()}
   if(e.target.id==='menuModel'){S.settings.menu_model=e.target.value;api('/api/app/settings',{menu_model:e.target.value}).then(()=>toast('Модель для меню проводника сохранена'))}
   if(e.target.id==='sortEtalon'){S.sortEtalon=e.target.value.trim();softRender()}
@@ -1878,6 +1991,244 @@ document.addEventListener('touchend',()=>{if(!sw)return;const {r,dx,lock}=sw;sw=
 document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-tip]');const tip=$('#tip');if(!t){tip.classList.remove('on');return}
   tip.textContent=t.dataset.tip;tip.classList.add('on');const r=t.getBoundingClientRect();const w=tip.offsetWidth;
   tip.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px';tip.style.top=Math.max(6,r.top-30)+'px'});
+
+/* =====================================================================
+   2.4 А: фото и повторы – действия, перетаскивание, хранилище фото
+   ===================================================================== */
+// Нативное перетаскивание отключено полностью: миниатюру нельзя «вытащить» из окна, а файл из проводника, брошенный
+// в окно, не запускает разбор нигде, кроме вкладки «Загрузки». Внутреннее перемещение – свой механизм на pointer events.
+document.addEventListener('dragstart',e=>e.preventDefault(),true);
+new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(n.tagName==='IMG')n.draggable=false;if(n.querySelectorAll)n.querySelectorAll('img').forEach(i=>{i.draggable=false})}}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('click',e=>{if(S._noClick&&performance.now()-S._noClick<350){e.preventDefault();e.stopPropagation();S._noClick=0}},true); // клик после перетаскивания/рамки – не клик
+
+async function pmOp(op,okMsg){ // правка ручных групп; файлы на диске не трогаются
+  const y=$('#main').scrollTop;
+  const r=await api('/api/app/photo_manual',op);
+  if(!r||!r.ok){toast('Не получилось: '+((r&&r.error)||''),'bad');return false}
+  S.sel.clear();await reloadPhotos(y);if(okMsg)toast(okMsg);return true}
+async function reloadPhotos(y){ // группы и строки перечитываются, позиция прокрутки сохраняется
+  const g=await api('/api/app/photo_groups');S.groups=Array.isArray(g)?g:[];await load(true);if(y!=null)$('#main').scrollTop=y}
+async function setGap(v){
+  v=Math.round(+v);if(!(v>=1)){toast('Введите число минут, больше нуля','warn');return}
+  if(v>43200){v=43200;toast('Больше 30 суток нельзя – поставил 43 200 мин','warn')}
+  const r=await api('/api/app/settings',{photo_gap_min:v});if(!r||r.error){toast('Не сохранилось: '+((r&&r.error)||''),'bad');return}
+  S.settings.photo_gap_min=r.photo_gap_min;await reloadPhotos($('#main').scrollTop);toast(`Разрыв ${gapText(r.photo_gap_min)} – группы пересчитаны`)}
+function rangeSel(a,b){const ks=$$('#photoView .th[data-k]').map(x=>x.dataset.k);const i=ks.indexOf(a),j=ks.indexOf(b);if(i<0||j<0)return;
+  ks.slice(Math.min(i,j),Math.max(i,j)+1).forEach(k=>S.sel.add(k));markRows();renderBulk()}
+function groupById(id){return (S.groups||[]).find(g=>g.id===id)}
+const allKeys=g=>g.members.map(m=>m.key);
+function placeDialog(g){
+  const keys=visKeys(g);
+  openModal(`<div class="dlg"><div class="dh"><b>Место / мероприятие группы</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <div class="muted" style="font-size:13px">Папка применяется ко всем ${plural(keys.length,'файлу','файлам','файлам')} группы: она станет папкой при «Принять группу». Сами файлы на диске не двигаются, пока вы не примете.</div>
+   <label class="fl" for="plF">Папка – начните вводить, чтобы найти существующую, или впишите свою</label><input class="inp" id="plF" autocomplete="off" value="${esc(g.place||g.winner_folder||'')}"><div class="ac" id="plAc"></div>
+   ${g.model_folder?`<div class="faint" style="font-size:12.5px;margin-top:6px">Предложение по снимкам: ${esc(g.model_folder)}</div>`:''}</div>
+   <div class="df">${g.place?'<button class="btn ghost" id="plClear">Убрать выбор</button>':''}<span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri" id="plGo">Применить к группе</button></div></div>`);
+  const fd=$('#plF'),ac=$('#plAc');
+  const find=async()=>{if(!S.folders){const f=await api('/api/folders');S.folders=Array.isArray(f)?f:[]}
+    const qq=fd.value.toLowerCase().replace(/ё/g,'е').split(/[\s/]+/).filter(Boolean);
+    const res=qq.length?S.folders.filter(f=>qq.every(w=>f.toLowerCase().replace(/ё/g,'е').includes(w))).sort((a,b)=>a.length-b.length).slice(0,12):[];
+    ac.innerHTML=res.map(f=>`<button data-f="${esc(f)}">${esc(f)}</button>`).join('');ac.classList.toggle('on',res.length>0)};
+  fd.addEventListener('input',find);
+  $('#modal').onclick=e=>{const f=e.target.closest('[data-f]');if(f){fd.value=f.dataset.f;ac.classList.remove('on')}if(e.target===$('#modal'))closeModal()};
+  const save=place=>closeModal().then(()=>pmOp({op:'meta',id:g.id,keys:allKeys(g),place},place?'Место группы: '+place:'Выбор места снят'));
+  $('#plGo').onclick=()=>{const f=fd.value.trim().replace(/^\/+|\/+$/g,'');if(!f){fd.focus();return}save(f)};
+  const c=$('#plClear');if(c)c.onclick=()=>save('');
+  S._modalSave=()=>$('#plGo').click();setTimeout(()=>{fd.focus();fd.select()},30)}
+function groupPicker(keys){ // «В группу…»: выбор группы из списка (для телефона и для тех, кто не любит перетаскивать)
+  const vg=visGroups().filter(g=>!keys.every(k=>g.members.some(m=>m.key===k)));
+  openModal(`<div class="dlg"><div class="dh"><b>Переместить ${plural(keys.length,'фото','фото','фото')} в группу</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <button class="ni" style="min-height:44px;width:100%;text-align:left" data-pick="new">${ic('plus')}Новая группа</button>
+   ${vg.map(g=>`<button class="ni" style="min-height:44px;width:100%;text-align:left" data-pick="${esc(g.id)}"><span><b>${esc((g.start||'без времени').slice(0,16))}</b> · ${liveMem(g).length} фото<br><span class="faint">${esc(g.winner_folder||'место не выбрано')}</span></span></button>`).join('')}</div></div>`);
+  $('#modal').onclick=e=>{const b=e.target.closest('[data-pick]');if(b){const to=b.dataset.pick,t=to==='new'?null:groupById(to);closeModal().then(()=>pmOp({op:'move',keys,to,to_keys:t?allKeys(t):[]},'Перенесено в группу: '+keys.length))}if(e.target===$('#modal'))closeModal()}}
+
+/* --- рамка выделения и перетаскивание (pointer events) --- */
+const DR={p:null,ghost:null,band:null,raf:0};
+document.addEventListener('pointerdown',e=>{
+  if(S.view!=='photos'||S.photoMode==='store'||e.button!==0)return;
+  const pv=$('#photoView');if(!pv||!pv.contains(e.target))return;
+  const t=e.target;if(t.closest('button:not(.pgrip),input,select,textarea,a,label,.pnames,.ac,.gapctl,.pact'))return;
+  const grip=t.closest('.pgrip'),row=t.closest('.row[data-k]'),th=t.closest('.th[data-k]')||(row&&t.closest('.fic')?row:null);
+  let kind,keys=[],gid='';
+  if(grip){kind='group';gid=grip.closest('[data-g]').dataset.g;keys=visKeys(groupById(gid))}
+  else if(th){kind='file';const k=th.dataset.k;keys=S.sel.has(k)?[...S.sel]:[k]}
+  else if(e.pointerType==='mouse'){kind='band'}
+  else return;
+  if(kind!=='band'&&!keys.length)return;
+  DR.p={kind,keys,gid,x:e.clientX,y:e.clientY,cx:e.clientX,cy:e.clientY,sy:e.clientY+$('#main').scrollTop,started:false,mod:e.ctrlKey||e.metaKey||e.shiftKey,base:new Set(S.sel),el:grip||th};
+});
+document.addEventListener('pointermove',e=>{const p=DR.p;if(!p)return;
+  if(!p.started){if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return;p.started=true;document.body.classList.add('dragging');const sl=getSelection&&getSelection();sl&&sl.removeAllRanges&&sl.removeAllRanges();dragStart(p)}
+  p.cx=e.clientX;p.cy=e.clientY;dragUpdate(p);
+  if(!DR.raf)DR.raf=requestAnimationFrame(autoScroll)});
+function dragStart(p){
+  if(p.kind==='band'){const b=document.createElement('div');b.className='rband';document.body.appendChild(b);DR.band=b;return}
+  const g=document.createElement('div');g.className='dghost';
+  const im=p.kind==='group'?$(`#photoView .th[data-k="${CSS.escape(p.keys[0]||'')}"] img`):p.el&&p.el.querySelector('img');
+  g.innerHTML=(im?`<img draggable="false" alt="" src="${esc(im.src)}">`:'')+`<b>${p.kind==='group'?'группа · ':''}${p.keys.length}</b>`;document.body.appendChild(g);DR.ghost=g}
+function dropTarget(p){const el=document.elementFromPoint(p.cx,p.cy);return el&&el.closest('.pgroup,.pnew')}
+function dragUpdate(p){
+  if(p.kind==='band'){const sc=$('#main');const x1=Math.min(p.x,p.cx),x2=Math.max(p.x,p.cx),ya=p.sy-sc.scrollTop,y1=Math.min(ya,p.cy),y2=Math.max(ya,p.cy);
+    DR.band.style.cssText=`left:${x1}px;top:${y1}px;width:${x2-x1}px;height:${y2-y1}px`;
+    const next=p.mod?new Set(p.base):new Set();
+    $$('#photoView .th[data-k]').forEach(el=>{const r=el.getBoundingClientRect();if(r.right>=x1&&r.left<=x2&&r.bottom>=y1&&r.top<=y2)next.add(el.dataset.k)});
+    S.sel=next;markRows();renderBulk();return}
+  DR.ghost.style.transform=`translate(${p.cx+12}px,${p.cy+12}px)`;
+  $$('.dropok').forEach(x=>x.classList.remove('dropok'));
+  const tg=dropTarget(p);if(tg&&!(p.kind==='group'&&tg.dataset.g===p.gid)&&!(p.kind==='group'&&tg.classList.contains('pnew')))tg.classList.add('dropok')}
+function autoScroll(){DR.raf=0;const p=DR.p;if(!p||!p.started)return;
+  const sc=$('#main'),r=sc.getBoundingClientRect();const d=p.cy<r.top+50?-18:p.cy>r.bottom-50?18:0;
+  if(d){sc.scrollTop+=d;dragUpdate(p);DR.raf=requestAnimationFrame(autoScroll)}}
+function dragEnd(){DR.p=null;document.body.classList.remove('dragging');if(DR.ghost){DR.ghost.remove();DR.ghost=null}if(DR.band){DR.band.remove();DR.band=null}$$('.dropok').forEach(x=>x.classList.remove('dropok'));if(DR.raf){cancelAnimationFrame(DR.raf);DR.raf=0}}
+document.addEventListener('pointerup',e=>{const p=DR.p;if(!p)return;
+  if(!p.started){DR.p=null;if(p.kind==='band'&&!p.mod&&S.sel.size){S.sel.clear();markRows();renderBulk()}return}
+  S._noClick=performance.now();p.cx=e.clientX;p.cy=e.clientY;
+  const tg=p.kind==='band'?null:dropTarget(p);dragEnd();
+  if(tg)phDrop(p,tg)});
+document.addEventListener('pointercancel',()=>{if(DR.p&&DR.p.started)S._noClick=performance.now();dragEnd()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&DR.p&&DR.p.started){e.stopPropagation();S._noClick=performance.now();dragEnd()}},true);
+async function phDrop(p,tg){
+  const to=tg.classList.contains('pnew')?'new':tg.dataset.g;
+  if(p.kind==='group'){
+    if(to==='new'||to===p.gid)return;
+    const a=groupById(p.gid),b=groupById(to);if(!a||!b)return;
+    await pmOp({op:'merge',from:{id:a.id,keys:allKeys(a)},to:{id:b.id,keys:allKeys(b)}},'Группы объединены');return}
+  const t=to==='new'?null:groupById(to);
+  const keys=p.keys.filter(k=>!(t&&t.members.some(m=>m.key===k)));if(!keys.length)return;
+  await pmOp({op:'move',keys,to,to_keys:t?allKeys(t):[]},to==='new'?'Новая группа создана':'Перенесено в группу: '+plural(keys.length,'фото','фото','фото'))}
+document.addEventListener('keydown',e=>{ // горячие клавиши раздела «Фото»
+  if(S.view!=='photos'||S.photoMode==='store'||$('#modal').classList.contains('on'))return;
+  if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||'')){if(e.key==='Enter'&&e.target.id==='gapIn'){e.preventDefault();setGap(e.target.value)}return}
+  const k=e.key;
+  if((e.ctrlKey||e.metaKey)&&(k==='a'||k==='A'||k==='ф'||k==='Ф')){e.preventDefault();$$('#photoView .th[data-k]').forEach(x=>S.sel.add(x.dataset.k));markRows();renderBulk();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if((k==='n'||k==='N'||k==='т'||k==='Т')&&S.sel.size){e.preventDefault();pmOp({op:'move',keys:[...S.sel],to:'new',to_keys:[]},'Новая группа создана')}
+  else if((k==='g'||k==='G'||k==='п'||k==='П')&&S.sel.size){e.preventDefault();groupPicker([...S.sel])}});
+
+function phBulk(){return `<button class="btn sm" data-a="bToGrp" title="G">${ic('copy')}В группу…</button><button class="btn sm" data-a="bNewGrp" title="N">${ic('plus')}В новую группу</button><button class="btn sm ghost" data-a="bRelease" title="Вернуть в автоматические группы">${ic('undo')}В авто</button>`}
+
+/* --- действия по кнопкам --- */
+function phActs(a,e){
+  const gOf=()=>groupById(a.closest('[data-g]')&&a.closest('[data-g]').dataset.g);
+  const joinTo=to=>{const g=gOf();if(!g||!to)return;pmOp({op:'merge',from:{id:g.id,keys:allKeys(g)},to:{id:to.id,keys:allKeys(to)}},'Группа присоединена')};
+  const dg=()=>S.dupes.find(x=>String(x.group)===(a.closest('[data-g]')||{dataset:{}}).dataset.g);
+  const dcfg=()=>({page:dupeFiltered().slice(0,S.dupeLimit||60)});
+  return {
+   phMode:()=>{S.photoMode=a.dataset.v;localStorage.setItem('arh.pmode',S.photoMode);S.sel.clear();render()},
+   gapApply:()=>setGap(($('#gapIn')||{}).value),gapQuick:()=>{const i=$('#gapIn');if(i)i.value=a.dataset.v;setGap(a.dataset.v)},
+   pgJoinPrev:()=>{const vg=visGroups(),g=gOf();joinTo(vg[vg.indexOf(g)-1])},pgJoinNext:()=>{const vg=visGroups(),g=gOf();joinTo(vg[vg.indexOf(g)+1])},
+   pgSelAll:()=>{const g=gOf();if(!g)return;const ks=visKeys(g);const all=ks.every(k=>S.sel.has(k));ks.forEach(k=>all?S.sel.delete(k):S.sel.add(k));softRender()},
+   pgPlace:()=>{const g=gOf();g&&placeDialog(g)},
+   pgRelease:()=>{const g=gOf();g&&confirmDlg('Вернуть группу в автоматические?','<p class="muted" style="margin-top:0">Ручные правки этой группы (объединение, перенос файлов, место, код) снимутся, снимки снова соберутся по времени съёмки. Файлы на диске не меняются.</p>','Вернуть',()=>pmOp({op:'release',keys:allKeys(g)},'Группа снова автоматическая'))},
+   bNewGrp:()=>pmOp({op:'move',keys:[...S.sel],to:'new',to_keys:[]},'Новая группа создана'),
+   bToGrp:()=>groupPicker([...S.sel]),
+   bRelease:()=>pmOp({op:'release',keys:[...S.sel]},'Файлы возвращены в автоматические группы'),
+   /* хранилище фото */
+   stPathSave:()=>stSettings({photo_store:($('#stPath')||{}).value||''}),
+   stMode:()=>stSettings({photo_store_mode:a.dataset.v}),
+   stRemember:()=>stRemember(),
+   stPlan:()=>stPlan(true),
+   stDry:()=>stRun(true),
+   stGo:()=>stConfirm(),
+   stRollback:()=>confirmDlg('Откатить эту раскладку?','<p class="muted" style="margin-top:0">Скопированные файлы будут удалены из хранилища (только если вы их не меняли), перенесённые – вернутся на прежнее место. Исходные файлы при копировании не затрагиваются.</p>','Откатить',async()=>{const r=await api('/api/app/photo_store/rollback',{batch:a.dataset.b});
+      if(!r||r.ok===false||r.error){toast('Не откатилось: '+((r&&r.error)||''),'bad');return}toast(`Откатено файлов: ${r.rolled_back}`+((r.notes||[]).length?`. Не тронуто: ${r.notes.length} (${r.notes[0]})`:''),(r.notes||[]).length?'warn':'');
+      S.pst=null;reloadPhotos($('#main').scrollTop)},true),
+   stFind:()=>stFind(),
+   /* повторы */
+   dupeKeep:()=>{const gr=dg();if(gr){gr._keep=a.dataset.k;gr._manual=true;render()}},
+   dupeKeepCmp:()=>{const gr=S.dupes.find(x=>String(x.group)===a.dataset.g);if(gr){gr._keep=a.dataset.k;gr._manual=true;closeModal().then(render)}},
+   dupeView:()=>{const gr=dg();const f=gr&&gr.files.find(x=>x.key===a.closest('[data-k]').dataset.k);f&&dupeView(f)},
+   dupeCmp:()=>{const gr=dg();if(!gr)return;const k=a.closest('[data-k]').dataset.k;let c=(gr._cmp||[]).filter(x=>x!==k);if(!(gr._cmp||[]).includes(k)){c.push(k);if(c.length>2)c=c.slice(-2)}gr._cmp=c;render()},
+   dupeCompare:()=>{const gr=dg();if(!gr)return;const left=dupeLeft(gr).map(f=>f.key);let c=(gr._cmp||[]).filter(k=>left.includes(k));if(c.length<2)c=left.slice(0,2);dupeCompare(gr,c)},
+   dupeRuleOne:async()=>{const gr=dg();if(!gr)return;await applyDupeRule(true,[gr]);render();toast(`Оставлен файл по правилу «${DRULES[S.dupeRule]}»`)},
+   dupeRuleAll:async()=>{const k=await applyDupeRule(false,dcfg().page);render();toast(`Правило «${DRULES[S.dupeRule]}» применено к ${plural(dcfg().page.length-k,'группе','группам','группам')}`+(k?`. Ваш выбор не тронут: ${k}`:''))},
+   dupeRuleForce:async()=>{await applyDupeRule(true,dcfg().page);render();toast(`Правило «${DRULES[S.dupeRule]}» применено ко всем группам на странице`)},
+   dupeMore:()=>{S.dupeLimit=(S.dupeLimit||60)+60;render()},
+   dupeOne:()=>{const gr=dg();if(!gr)return;const ks=dupeLeft(gr).map(f=>f.key).filter(k=>k!==gr._keep);
+     confirmDlg(`Убрать ${plural(ks.length,'файл','файла','файлов')}?`,`<p class="muted">Останется: <b>${esc((gr.files.find(f=>f.key===gr._keep)||{}).name)}</b>. Остальные – в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}, насовсем ничего не удаляется.</p>`,'В карантин',()=>dupeQuar(ks))},
+   dupeWhole:()=>{const gr=dg();if(!gr)return;const fs=dupeLeft(gr);
+     confirmDlg(`Удалить всю группу (${plural(fs.length,'файл','файла','файлов')})?`,`<p class="muted" style="margin-top:0"><b>Не останется ни одного файла из этой группы</b> – все уйдут в «_Карантин_Архивариус»${EX()?'':' (после «Перенести сейчас»)'}. Насовсем ничего не стирается: вернуть можно из журнала.</p><div class="prev" style="max-height:200px">${fs.map(f=>esc(f.name)+'\n   '+esc(curPath(f))).join('\n')}</div>`,'Удалить всю группу',()=>dupeQuar(fs.map(f=>f.key)),true)},
+   dupeAll:()=>{const gs=dcfg().page;const ks=gs.flatMap(g=>dupeLeft(g).map(f=>f.key).filter(k=>k!==g._keep));
+     if(!ks.length){toast('Лишних файлов нет – везде остаётся по одному');return}
+     confirmDlg(`Убрать ${plural(ks.length,'файл','файла','файлов')} из ${plural(gs.length,'группы','групп','групп')}?`,`<p class="muted">В каждой группе на странице остаётся отмеченный файл (правило «${esc(DRULES[S.dupeRule])}» или ваш выбор). Насовсем ничего не удаляется: вернуть можно из журнала.</p>`,'В карантин',()=>dupeQuar(ks),true)},
+   openDrive:()=>openDrive(a.dataset.k),
+  }}
+async function openDrive(key){ // ссылка на Google Диск – браузером по умолчанию на этом ПК (не окном программы)
+  const r=await api('/api/app/openfile?key='+encodeURIComponent(key)+'&drive=1');
+  if(r&&r.ok)toast('Открываю в браузере…');else toast((r&&r.error)||'Не открылось','bad')}
+async function dupeRuleChange(v){S.dupeRule=v;const kept=await applyDupeRule();render();if(kept)toast(`Правило применено. Группы, где вы выбрали сами, не тронуты: ${kept}`)}
+
+/* --- Хранилище фото --- */
+const pst=()=>S.pst||(S.pst={edit:{},stale:true,plan:null,loaded:false,found:null});
+function phAfter(){
+  if(S.view!=='photos'||S.photoMode!=='store')return;const P=pst();
+  if(!P.loaded&&!P.loading){P.loading=true;
+    Promise.all([api('/api/app/photo_store/status'),api('/api/app/photo_store/codes'),api('/api/app/photo_store/journal')]).then(([s,c,j])=>{
+      Object.assign(P,{status:s,codes:(c&&c.codes)||[],journal:(j&&j.batches)||[],loaded:true,loading:false});if(S.view==='photos')softRender()})}
+  else if(P.loaded&&S.groups&&P.stale&&!P.busy)stPlanSoon()}
+function stEdit(g){const P=pst();return P.edit[g.id]||(P.edit[g.id]={on:!!g.code,code:g.code||'',title:evTitle(g),date:g.date||g.date_auto||''})}
+function stFolder(ed){const c=(ed.code||'').trim(),d=ed.date||'',t=(ed.title||'').replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim().replace(/^[ .-]+|[ .-]+$/g,'');
+  if(!d||!c)return '';return [d,c].concat(t?[t]:[]).join('_')}
+function stGroupsPayload(onlyOn=true){return visGroups().map(g=>({g,ed:stEdit(g)})).filter(x=>!onlyOn||x.ed.on).map(x=>({id:x.g.id,keys:visKeys(x.g),code:x.ed.code.trim(),title:x.ed.title,date:x.ed.date}))}
+const stPlanSoon=debounce(()=>stPlan(false),350);
+async function stPlan(manual){const P=pst();const gs=stGroupsPayload();P.stale=false;
+  if(!gs.length){P.plan=null;if(manual)toast('Отметьте хотя бы одну группу','warn');softRender();return}
+  P.busy=true;const r=await api('/api/app/photo_store/plan',{groups:gs});P.busy=false;
+  P.plan=r&&r.ok?r:{error:(r&&r.error)||'не удалось построить план'};
+  if(S.view==='photos'){const ae=document.activeElement;const fk=ae&&ae.dataset&&ae.dataset.st&&ae.closest('[data-g]')?{f:ae.dataset.st,g:ae.closest('[data-g]').dataset.g,pos:ae.selectionStart}:null;
+    softRender();if(fk){const el=$(`.stg[data-g="${CSS.escape(fk.g)}"] [data-st="${fk.f}"]`);if(el){el.focus();try{el.setSelectionRange(fk.pos,fk.pos)}catch(_){}}}}}
+async function stSettings(patch){const r=await api('/api/app/settings',patch);if(!r||r.error){toast('Не сохранилось: '+((r&&r.error)||''),'bad');return}
+  Object.assign(S.settings,patch);const P=pst();P.loaded=false;P.stale=true;toast('Сохранено');softRender()}
+async function stRemember(){ // запомнить коды/названия/даты в ручных группах (переживают пересчёт)
+  const gs=stGroupsPayload(false).filter(x=>x.code);let n=0;
+  for(const g of gs){const r=await api('/api/app/photo_manual',{op:'meta',id:g.id,keys:g.keys,code:g.code,title:g.title,date:g.date});if(r&&r.ok)n++;else{toast('Не сохранилось: '+((r&&r.error)||''),'bad');return}}
+  const P=pst();P.edit={};await reloadPhotos($('#main').scrollTop);toast(`Коды запомнены в группах: ${n}`)}
+function stFind(){const c=(($('#stFindIn')||{}).value||'').trim();if(!c){toast('Введите код','warn');return}
+  api('/api/app/photo_store/find?code='+encodeURIComponent(c)).then(r=>{pst().found=r;softRender()})}
+function stSummary(r){const t=r.totals||{};return `к раскладке ${t.ok||0} файлов (${fmtSize(t.bytes||0)}), уже лежат ${t.already||0}, нет на месте ${t.missing||0}, с проблемой ${t.problem||0}`}
+async function stRun(dry){const P=pst();const gs=stGroupsPayload();if(!gs.length){toast('Отметьте хотя бы одну группу','warn');return}
+  const body={groups:gs};if(!dry){body.dry=false;body.confirm=true}
+  toast(dry?'Сухой запуск…':'Раскладываю…');
+  const r=await api('/api/app/photo_store/apply',body);
+  if(!r||r.error||r.ok===false){toast('Не получилось: '+((r&&r.error)||''),'bad');return}
+  P.plan=r;if(dry){P.dryDone=stSummary(r)+(r.free_bytes!=null?`; свободно на диске ${fmtSize(r.free_bytes)}`:'');toast('Сухой запуск: ничего не изменено. '+P.dryDone);softRender();return}
+  P.dryDone='';toast(`${r.mode==='copy'?'Скопировано':'Перенесено'}: ${r.done}`+(r.failed?`, не вышло ${r.failed}`:''),r.failed?'warn':'');
+  await stRemember().catch(()=>{});P.loaded=false;P.edit={};S.pend=null;S.journal=null;S.stats=null;await load(true)}
+function stConfirm(){const P=pst();const gs=stGroupsPayload();if(!gs.length){toast('Отметьте хотя бы одну группу','warn');return}
+  if(!P.plan||!P.plan.ok){toast('Сначала построится план – подождите секунду','warn');stPlan(true);return}
+  const mv=(P.plan.mode||S.settings.photo_store_mode)==='move';
+  confirmDlg(mv?'Перенести фото в хранилище?':'Скопировать фото в хранилище?',`<p class="muted" style="margin-top:0">${esc(stSummary(P.plan))}.</p><p class="muted">Папка хранилища: <b>${esc(P.plan.store)}</b>.${mv?' <b>Исходные файлы будут убраны со старого места</b> (откат вернёт их).':' Исходные файлы остаются на месте.'} Всё записывается в журнал с кодом мероприятия, раскладку можно откатить.</p>`,mv?'Перенести':'Скопировать',()=>stRun(false))}
+function v_pstore(){
+  const P=pst(),s=S.settings,st=P.status;
+  let h=`<div class="card" style="margin:12px 0"><div class="set" style="border:0;padding:0"><div><b>Папка хранилища</b><div class="d">Например <i>E:\\Pictures from Google Photos</i>. Папка должна уже существовать. Пусто – режим выключен.</div></div>
+    <div class="c" style="min-width:300px;display:flex;gap:6px"><input class="inp" id="stPath" value="${esc(s.photo_store||'')}" placeholder="E:\\Pictures from Google Photos"><button class="btn" data-a="stPathSave">Сохранить</button></div></div>
+    ${st&&!st.ok&&s.photo_store?`<div class="chip bad" style="margin-top:8px;height:auto;padding:4px 10px;white-space:normal">${esc(st.error||'')}</div>`:''}
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="muted">Режим:</span><div class="seg">${[['copy','Копировать (оригиналы остаются)'],['move','Перенести']].map(o=>`<button class="${(s.photo_store_mode||'copy')===o[0]?'on':''}" data-a="stMode" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>`;
+  if(!s.photo_store)return h+'<div class="empty"><div class="e">🗂</div><b>Укажите папку хранилища</b><div class="muted">Без неё раскладывать некуда. Ничего не создаётся, пока вы не запустите раскладку.</div></div>'+pjournal(P);
+  if(!P.loaded)return h+'<div class="skel" style="height:120px"></div>';
+  const vg=visGroups();
+  h+=`<datalist id="stCodes">${(P.codes||[]).map(c=>`<option value="${esc(c.code)}">${esc((c.title||'')+' · '+c.source)}</option>`).join('')}</datalist>
+   <p class="sub">Для каждой группы укажите код мероприятия – тот же, что в папке мероприятия основного архива (например СЛЕТ16; латиницей или кириллицей, без пробелов). Подсказки – из папок «Мероприятия» и из уже созданных папок хранилища${(P.codes||[]).length?` (найдено кодов: ${P.codes.length})`:' (кодов в папках пока не найдено – впишите свой)'}. Имена файлов берутся из принятого или предложенного имени по стандарту.</p>`;
+  const pm=P.plan&&P.plan.ok?Object.fromEntries(P.plan.groups.map(g=>[g.id,g])):{};
+  h+=vg.map(g=>{const ed=stEdit(g),keys=visKeys(g);const pg=pm[g.id];const folder=stFolder(ed);
+    return `<div class="stg ${ed.on?'on':''}" data-g="${esc(g.id)}"><div class="stgh"><label class="chk"><input type="checkbox" data-st="on" ${ed.on?'checked':''}> <b>${esc((g.start||'без времени').slice(0,16))}</b> · ${plural(keys.length,'фото','фото','фото')}</label><span class="faint" style="flex:1;min-width:120px">${esc(g.winner_folder||'место не выбрано')}</span></div>
+     <div class="stf"><input class="inp" data-st="code" list="stCodes" placeholder="Код: СЛЕТ16" value="${esc(ed.code)}" style="width:130px"><input class="inp" data-st="title" placeholder="Полное название мероприятия" value="${esc(ed.title)}" style="flex:1;min-width:200px"><input class="inp" type="date" data-st="date" value="${esc(ed.date)}" style="width:150px" title="Дата начала"></div>
+     <div class="stprev" data-prev>${ed.on?(folder?`Папка: <b>${esc(folder)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>'}</div>
+     ${ed.on&&pg?`<div class="stplan">${(pg.errors||[]).map(x=>`<div class="chip bad" style="height:auto">${esc(x)}</div>`).join('')}${pg.files.slice(0,6).map(f=>`<div class="stfile"><span class="faint">${esc(f.name_old)}</span> → <b>${esc(f.name_new||'—')}</b> ${f.status!=='ok'?`<span class="chip ${f.status==='already'?'':'warn'}">${f.status==='already'?'уже лежит':f.status==='missing'?'нет файла':'проблема'}</span>`:''}${f.note&&f.status==='ok'?` <span class="faint">${esc(f.note)}</span>`:''}</div>`).join('')}${pg.files.length>6?`<div class="faint">… и ещё ${pg.files.length-6}</div>`:''}</div>`:''}</div>`}).join('')||'<div class="muted">Групп нет.</div>';
+  const t=P.plan&&P.plan.ok?P.plan.totals:null;
+  h+=`<div class="stbar"><span class="muted" style="flex:1;min-width:200px">${P.plan&&P.plan.error&&!P.plan.ok?`<span style="color:var(--bad)">${esc(P.plan.error)}</span>`:t?esc(stSummary(P.plan)):'Отметьте группы и укажите коды – появится план.'}${P.dryDone?`<br><span class="chip ok" style="height:auto;white-space:normal">Сухой запуск прошёл, ничего не изменено: ${esc(P.dryDone)}</span>`:''}</span>
+    <button class="btn sm ghost" data-a="stRemember" title="Записать коды и названия в группы, чтобы они пережили пересчёт">Запомнить коды</button><button class="btn sm" data-a="stPlan">Обновить план</button><button class="btn sm" data-a="stDry" title="Проверит всё и покажет итог, ничего не создавая">Сухой запуск</button><button class="btn sm pri" data-a="stGo" ${t&&t.ok?'':'disabled'}>Разложить в хранилище</button></div>`;
+  h+=`<div class="card" style="margin-top:14px"><b>Поиск по коду</b><div class="stf" style="margin-top:8px"><input class="inp" id="stFindIn" list="stCodes" placeholder="СЛЕТ16" style="width:160px"><button class="btn sm" data-a="stFind">Найти</button></div>
+   ${P.found?(P.found.error?`<div class="chip bad" style="margin-top:8px">${esc(P.found.error)}</div>`:`<div style="margin-top:8px;font-size:13px">${[['Папки в хранилище',P.found.store],['Папки мероприятия отдела',P.found.events]].map(x=>`<div><b>${x[0]}:</b> ${x[1].length?x[1].map(esc).join('; '):'<span class="faint">не найдено</span>'}</div>`).join('')}<div><b>Раскладки в журнале:</b> ${P.found.batches.length?P.found.batches.map(b=>esc(b.batch+' ('+b.files+' файлов)')).join('; '):'<span class="faint">нет</span>'}</div></div>`):''}</div>`;
+  return h+pjournal(P)}
+function pjournal(P){const j=(P&&P.journal)||[];
+  return `<h2>Журнал раскладок</h2>${j.length?`<div class="card">${j.map(b=>`<div class="upl" style="gap:10px;flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(b.batch)}</b> <span class="faint">${esc((b.ts||'').replace('T',' '))} · ${b.mode==='copy'?'копирование':'перенос'} · коды: ${esc((b.codes||[]).join(', ')||'—')} · файлов ${b.files}${b.rolled_back?` (откачено ${b.rolled_back})`:''}</span></span>${b.files>b.rolled_back?`<button class="btn sm danger" data-a="stRollback" data-b="${esc(b.batch)}">Откатить</button>`:'<span class="chip">откачено</span>'}</div>`).join('')}</div>`:'<div class="muted">Раскладок пока не было.</div>'}`}
+document.addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset.st;if(!f)return;
+  const g=groupById(e.target.closest('[data-g]').dataset.g);if(!g)return;const ed=stEdit(g);
+  ed[f]=f==='on'?e.target.checked:e.target.value;pst().stale=true;
+  const box=e.target.closest('.stg');box.classList.toggle('on',ed.on);const pv=$('[data-prev]',box),fo=stFolder(ed);
+  pv.innerHTML=ed.on?(fo?`Папка: <b>${esc(fo)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>';stPlanSoon()});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.st==='on'){const g=groupById(e.target.closest('[data-g]').dataset.g);if(g){stEdit(g).on=e.target.checked;pst().stale=true;stPlanSoon()}}});
 
 /* ---------- запуск ---------- */
 function route(){

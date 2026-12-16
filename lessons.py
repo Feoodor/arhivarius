@@ -180,20 +180,88 @@ def toggle(rid, on):
     return rules
 
 
-def prompt_block(limit=12):
-    """Блок для промпта модели: «как владелец поправляет имена и папки» – по тексту ai каждого включённого правила."""
+def _ai_text(r):
+    ai = r.get("ai")
+    if not ai:  # правило старого формата (до пересборки)
+        ai = r["msg"].replace(" – проверьте", "").replace("вы меняете", "владелец меняет").replace("вы ", "владелец ").replace("Вы ", "владелец ")
+        ai = re.sub(r"(владелец(?: \d+ раз[а]?)? [а-яё]+?)ли\b", r"\1л", ai)
+    return ai
+
+
+def prompt_block(limit=12, skip_if_embedded=False):
+    """Блок для промпта модели: «как владелец поправляет имена и папки» – по тексту ai каждого включённого правила.
+    skip_if_embedded: уроки уже вписаны в сами правила (кнопка «Встроить уроки в правила») – второй раз не добавлять."""
+    if skip_if_embedded and embedded_in_rules():
+        return ""
     rs = [r for r in load() if r.get("on", True)][:limit]
     if not rs:
         return ""
     lines = ["УРОКИ ИЗ РУЧНЫХ ПРАВОК ФЁДОРА (это его решения – они важнее общих правил):"]
     for r in rs:
-        ai = r.get("ai")
-        if not ai:  # правило старого формата (до пересборки)
-            ai = r["msg"].replace(" – проверьте", "").replace("вы меняете", "владелец меняет").replace("вы ", "владелец ").replace("Вы ", "владелец ")
-            ai = re.sub(r"(владелец(?: \d+ раз[а]?)? [а-яё]+?)ли\b", r"\1л", ai)
         ex = "; ".join(_uniq(r.get("examples") or [], 2))[:200]
-        lines.append(f"- {ai} ({times(r.get('count', 0))})" + (f" Например: {ex}" if ex else ""))
+        lines.append(f"- {_ai_text(r)} ({times(r.get('count', 0))})" + (f" Например: {ex}" if ex else ""))
     return "\n".join(lines)
+
+
+# ---------- встроить уроки в «Правила для ИИ» (2.4.0) ----------
+EMB_BEGIN = "<!-- УРОКИ ИЗ ПРАВОК: начало (раздел создан кнопкой «Встроить уроки в правила»; текст можно править) -->"
+EMB_END = "<!-- УРОКИ ИЗ ПРАВОК: конец -->"
+_EMB_RE = re.compile(re.escape(EMB_BEGIN) + r".*?" + re.escape(EMB_END), re.S)
+RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archivist_rules.md")
+
+
+def is_embedded(text):
+    return EMB_BEGIN in (text or "")
+
+
+def embedded_in_rules(path=None):
+    try:
+        return is_embedded(open(path or RULES_FILE, encoding="utf-8").read())
+    except OSError:
+        return False
+
+
+def rules_section(limit=30, rules=None, today=None):
+    """Раздел «Выученное из ваших правок» для archivist_rules.md: все включённые уроки (до limit), по их тексту для модели."""
+    rs = [r for r in (load() if rules is None else rules) if r.get("on", True)][:limit]
+    if not rs:
+        raise ValueError("нет включённых уроков: встраивать нечего")
+    import datetime
+    lines = [EMB_BEGIN, "## Выученное из ваших правок", "",
+             "Составлено %s из ручных правок владелец (страница «Уроки ИИ»). Это его решения: если они спорят с общими правилами выше – верны они." %
+             (today or datetime.date.today().strftime("%d.%m.%Y")), ""]
+    for r in rs:
+        ex = "; ".join(_uniq(r.get("examples") or [], 2))[:200]
+        lines.append(f"- {_ai_text(r)} ({times(r.get('count', 0))})." + (f" Например: {ex}" if ex else ""))
+    lines += ["", EMB_END]
+    return "\n".join(lines)
+
+
+def embed(text, rules=None, limit=30, today=None):
+    """Вернуть текст правил с разделом уроков: прежний раздел (между метками) заменяется, иначе добавляется в конец."""
+    sec = rules_section(limit, rules, today)
+    text = (text or "").replace("\r\n", "\n")
+    if is_embedded(text):
+        return _EMB_RE.sub(lambda m: sec, text, count=1)
+    return text.rstrip("\n") + "\n\n" + sec + "\n"
+
+
+def embed_draft(live_text, draft_path, rules=None, limit=30, today=None):
+    """Собрать черновик новой редакции «Правил для ИИ»: основа – уже лежащий черновик (если он отличается от действующих правил),
+    иначе действующий текст; в неё вписан раздел уроков. Записывает draft_path, возвращает {"text", "based_on", "lines"}."""
+    based = "действующих правил"
+    base = live_text
+    try:
+        d = open(draft_path, encoding="utf-8").read()
+        if d.strip() and d.strip() != (live_text or "").strip():
+            base, based = d, "уже лежавшего черновика"
+    except OSError:
+        pass
+    new = embed(base, rules, limit, today)
+    os.makedirs(os.path.dirname(draft_path), exist_ok=True)
+    open(draft_path, "w", encoding="utf-8", newline="\n").write(new)
+    n = sum(1 for l in new.split(EMB_BEGIN, 1)[1].split(EMB_END, 1)[0].splitlines() if l.startswith("- "))
+    return {"text": new, "based_on": based, "lines": n}
 
 
 if __name__ == "__main__":

@@ -13,6 +13,9 @@
   python scheduled_pass.py --dry-run          размер и состав очереди, «сколько успеет за бюджет», ничего не запускается
   python scheduled_pass.py register|unregister [--dry-run]   задача Windows «Arhivarius scheduled pass» (schtasks)
   python scheduled_pass.py status
+С 2.4.0: режим задания (поле mode) – «по файлам» (разбор моделью, как раньше), «по связям» (group_pass.py: кластеры похожих файлов
+по эмбеддингам, без модели и без видеокарты) или «оба»; «Пропустить сегодня» (skip_until): очередной запуск по расписанию выходит
+с причиной «пропущено пользователем», расписание остаётся включённым, ручной запуск доступен.
 Настройки – DATA/app_settings.json, ключ "schedule"; состояние – DATA/scheduled_pass_state.json;
 остановить – файл DATA/scheduled_pass.STOP (проверяется после каждого файла); один экземпляр – DATA/scheduled_pass.pid.
 Не запускается, пока идёт конвейер (pipeline.lock), частный разбор, повторный разбор по кнопке или чужой этап на видеокарте.
@@ -27,8 +30,11 @@ TASK_NAME = "Arhivarius scheduled pass"
 OUT_NAME = "decide_sched"          # DATA/decide_sched.jsonl
 DEFAULT_MODEL = "gemma4:26b-a4b"
 PRIORITIES = ("проблемные сначала", "новые сначала", "старые сначала")
+MODES = {"files": "по файлам", "links": "по связям", "both": "оба"}   # что делает плановый запуск
+SKIPPED = "пропущено пользователем"
 DEFAULTS = {"enabled": False, "folder": "", "budget_minutes": 90, "start_time": "02:00", "every_days": 1,
-            "redo_after_days": 0, "redo_on_new_rules": False, "model": "", "priority": PRIORITIES[0]}
+            "redo_after_days": 0, "redo_on_new_rules": False, "model": "", "priority": PRIORITIES[0],
+            "mode": "files", "skip_until": ""}
 LIMITS = {"budget_minutes": (5, 720), "every_days": (0, 14), "redo_after_days": (0, 3650)}
 UNSORTED = re.compile(r"разобрать|перенести|неразобр", re.I)  # как в step8_decide
 SOFT_WORDS = ("без цитаты", "не подтвержд")                    # мягкие замечания (как в compare_server): не считаются проблемой
@@ -149,6 +155,18 @@ def validate(j, base=None):
             if v not in PRIORITIES:
                 raise ValueError("порядок очереди: одно из «%s»" % "», «".join(PRIORITIES))
             s[k] = v
+        elif k == "mode":
+            if v not in MODES:
+                raise ValueError("режим задания: «по файлам», «по связям» или «оба»")
+            s[k] = v
+        elif k == "skip_until":
+            v = str(v or "").strip()
+            if v:
+                try:
+                    datetime.datetime.strptime(v, "%Y-%m-%d")
+                except ValueError:
+                    raise ValueError("пропуск до: нужна дата ГГГГ-ММ-ДД")
+            s[k] = v
         elif k == "model":
             v = str(v or "").strip()
             if v and not re.fullmatch(r"[\w.\-:/]{1,80}", v):
@@ -159,8 +177,13 @@ def validate(j, base=None):
     return s
 
 
-def load_schedule():
-    """Настройки с умолчаниями (испорченные значения заменяются умолчанием, а не ломают страницу). folder пуст → main_root."""
+def today(now=None):
+    return (now or datetime.datetime.now()).strftime("%Y-%m-%d")
+
+
+def load_schedule(now=None):
+    """Настройки с умолчаниями (испорченные значения заменяются умолчанием, а не ломают страницу). folder пуст → main_root.
+    Пропуск (skip_until), срок которого прошёл, считается снятым."""
     raw = _read_json(p("app_settings.json"), {}).get("schedule")
     s = dict(DEFAULTS)
     for k, v in (raw if isinstance(raw, dict) else {}).items():
@@ -169,17 +192,70 @@ def load_schedule():
         except ValueError:
             pass
     s["folder"] = s["folder"] or main_root()
+    if s["skip_until"] and s["skip_until"] < today(now):
+        s["skip_until"] = ""
     return s
 
 
 def save_schedule(j):
-    s = validate(j, load_schedule())
+    """Сохранить настройки. Пропуск дня (skip_until) меняется только через set_skip/clear_skip: устаревшая страница не вернёт и не снимет его."""
+    j = {k: v for k, v in (j or {}).items() if k != "skip_until"}
+    cur = _read_json(p("app_settings.json"), {}).get("schedule")
+    base = load_schedule()
+    s = validate(j, base)
+    s["skip_until"] = base["skip_until"] if isinstance(cur, dict) and cur.get("skip_until") else ""
     st = _read_json(p("app_settings.json"), {})
     st["schedule"] = s
     _write_json(p("app_settings.json"), st)
     s = dict(s)
     s["folder"] = s["folder"] or main_root()
     return s
+
+
+# ---------- «Пропустить сегодня» ----------
+def next_run_date(cfg=None, now=None):
+    """Дата ближайшего запуска по расписанию (ГГГГ-ММ-ДД): сегодня, если время запуска ещё не прошло, иначе завтра
+    (при «раз в N дней» – через N дней после последнего запуска по расписанию, если он известен)."""
+    cfg = cfg or load_schedule(now)
+    now = now or datetime.datetime.now()
+    h, m = (int(x) for x in cfg["start_time"].split(":"))
+    start_today = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    if now < start_today:
+        return today(now)
+    nxt = now + datetime.timedelta(days=1)
+    n = int(cfg.get("every_days") or 1)
+    if n > 1:
+        last = [x for x in (read_state().get("history") or []) if not x.get("manual")]
+        t = _ts(last[-1]["start"]) if last else None
+        if t:
+            cand = t + datetime.timedelta(days=n)
+            if cand.date() > now.date():
+                nxt = cand
+    return today(nxt)
+
+
+def set_skip(now=None):
+    """Пропустить ближайший запуск по расписанию (один раз). Расписание остаётся включённым. Возвращает дату пропуска."""
+    d = next_run_date(None, now)
+    st = _read_json(p("app_settings.json"), {})
+    sch = dict(st.get("schedule") or {})
+    sch["skip_until"] = d
+    st["schedule"] = sch
+    _write_json(p("app_settings.json"), st)
+    return d
+
+
+def clear_skip():
+    st = _read_json(p("app_settings.json"), {})
+    sch = dict(st.get("schedule") or {})
+    sch["skip_until"] = ""
+    st["schedule"] = sch
+    _write_json(p("app_settings.json"), st)
+
+
+def skip_active(cfg=None, now=None):
+    cfg = cfg or load_schedule(now)
+    return bool(cfg.get("skip_until")) and today(now) <= cfg["skip_until"]
 
 
 def model_name(cfg=None):
@@ -528,6 +604,10 @@ def snapshot():
     st["running"] = bool(pid) or (st.get("note") == "запускается" and time.time() - (_ts(st.get("started")) or datetime.datetime.min).timestamp() < 90
                                   if _ts(st.get("started")) else False)
     st["stop_requested"] = os.path.exists(stop_flag())
+    cfg = load_schedule()
+    st["skip_until"] = cfg["skip_until"]
+    st["skip_active"] = skip_active(cfg)
+    st["next_run_date"] = next_run_date(cfg) if cfg["enabled"] and cfg["every_days"] else ""
     return st
 
 
@@ -566,10 +646,18 @@ def run(minutes=None, manual=False, folder=None, dry_run=False, out=None):
         return dry_report(cfg, budget, out)
     if not manual and not cfg["enabled"]:
         return {"reason": "выключено", "note": "расписание выключено в настройках"}
+    if not manual and skip_active(cfg):  # «Пропустить сегодня»: расписание остаётся включённым, этот запуск не состоится
+        res = {"running": False, "reason": SKIPPED, "note": "вы попросили пропустить запуск %s; следующий – по расписанию" % cfg["skip_until"],
+               "started": now_iso(), "finished": now_iso(), "manual": False, "processed": 0, "folder": cfg["folder"], "budget_minutes": budget,
+               "mode": cfg["mode"]}
+        write_state(**res)
+        log("пропущено пользователем (до %s)" % cfg["skip_until"])
+        return res
     pid = running_pid()
     if pid:
         return {"reason": "занято", "note": "плановая обработка уже идёт (процесс %d)" % pid}
-    why = busy_reason()
+    # по связям считается на процессоре (numpy), видеокарта не нужна: занятость модели такой запуск не останавливает
+    why = busy_reason() if cfg.get("mode", "files") != "links" else ""
     if why:
         res = {"running": False, "reason": "занято", "note": why, "finished": now_iso(), "started": now_iso(), "manual": manual,
                "processed": 0, "folder": cfg["folder"], "budget_minutes": budget}
@@ -588,16 +676,57 @@ def run(minutes=None, manual=False, folder=None, dry_run=False, out=None):
                 pass
 
 
+def _run_links(cfg, t_start, minutes):
+    """Групповой разбор по связям (group_pass.py): без модели и без видеокарты, в пределах minutes минут."""
+    try:
+        import group_pass
+        r = group_pass.run(deadline=t_start + minutes * 60, stop_file=stop_flag())
+    except Exception as e:  # групповой разбор не должен ронять плановый запуск
+        log("связи: %s: %s" % (type(e).__name__, e))
+        r = {"ok": False, "note": "%s: %s" % (type(e).__name__, e)}
+    log("связи: пачек %s, файлов %s, %s" % (r.get("packs"), r.get("files"), r.get("note") or "готово"))
+    return {k: r.get(k) for k in ("ok", "packs", "files", "misplaced", "note", "seconds", "need")}
+
+
+def _regen_structure():
+    try:
+        import ai_structure
+        ai_structure.regenerate(scan=True)
+    except Exception as e:
+        log("структура для ИИ не обновилась: %s" % e)
+
+
 def _run_locked(cfg, budget, manual, t_start):
     try:
         os.remove(stop_flag())
     except OSError:
         pass
     lower_priority()
+    mode = cfg.get("mode", "files")
+    _regen_structure()  # файл «Структура для ИИ» обновляется при каждом запуске обработки
+    links = None
+    if mode in ("links", "both"):
+        write_state(running=True, pid=os.getpid(), started=now_iso(t_start), finished="", manual=manual, folder=cfg["folder"],
+                    budget_minutes=budget, queue_total=0, processed=0, queue_left=0, reason="", note="идёт разбор по связям", mode=mode)
+        links = _run_links(cfg, t_start, budget if mode == "links" else max(1, budget * 0.25))
+        if mode == "links":
+            secs = int(time.time() - t_start)
+            if os.path.exists(stop_flag()):
+                reason = "остановлено вручную"
+            elif not links.get("ok"):
+                reason = "ошибка" if not links.get("need") else "нечего разбирать"
+            else:
+                reason = "готово"
+            hist = (read_state().get("history") or [])[-29:]
+            res = {"running": False, "reason": reason, "note": links.get("note") or "", "started": now_iso(t_start), "finished": now_iso(),
+                   "manual": manual, "folder": cfg["folder"], "budget_minutes": budget, "processed": 0, "queue_total": 0, "queue_left": 0,
+                   "seconds": secs, "mode": mode, "links": links, "history": hist, "pid": 0}
+            write_state(**res)
+            return res
     q = build_queue(cfg)
     base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q["folder"],
             "budget_minutes": budget, "queue_total": q["total"], "processed": 0, "queue_left": q["total"], "reason": "", "note": "",
-            "model": model_name(cfg)}
+            "model": model_name(cfg), "mode": mode, "links": links}
     if not q["keys"]:
         res = dict(base, running=False, reason="очередь пуста", note="в выбранной папке нечего обрабатывать", finished=now_iso(), seconds=0)
         write_state(**res)
@@ -657,7 +786,7 @@ def _run_locked(cfg, budget, manual, t_start):
     unload_models()
     secs = int(time.time() - t_start)
     left = build_queue(cfg)["total"]
-    hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done}]
+    hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done, "manual": bool(manual)}]
     res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=left,
                sec_per_file=round(secs / done, 1) if done else None, history=hist)
     write_state(**res)
@@ -678,7 +807,7 @@ def start_background(minutes=None, folder=None):
         return {"ok": False, "error": "плановая обработка уже идёт"}
     if os.environ.get("ARH_NO_WORKER") == "1":
         return {"ok": True, "simulated": True, "note": "песочница: модель не запускается", "minutes": minutes}
-    why = busy_reason()
+    why = busy_reason() if cfg.get("mode", "files") != "links" else ""
     if why:
         return {"ok": False, "error": "сейчас нельзя: " + why}
     args = launch_args("run", "--manual", "--minutes", str(minutes), *(["--folder", folder] if folder else []))

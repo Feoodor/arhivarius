@@ -207,7 +207,15 @@ def full_tree(info, other):
     d = folder_desc() if os.environ.get("DESC_IN_TREE") == "1" else {}
     mo = compact_lines(info.keys(), info, d)
     ot = compact_lines(other.keys(), other, d)
-    return mo + "\n\nДРУГИЕ ОБЩИЕ ДИСКИ (путь начинается с названия диска; для документа другого диска пиши путь ДОСЛОВНО с названием диска):\n" + ot
+    res = mo + "\n\nДРУГИЕ ОБЩИЕ ДИСКИ (путь начинается с названия диска; для документа другого диска пиши путь ДОСЛОВНО с названием диска):\n" + ot
+    try:  # 2.4.0: подключённые хранилища (storages.py) – только для сведения, переносить в них нельзя
+        import storages
+        blk = storages.model_block()
+    except Exception:
+        blk = ""
+    if blk:
+        res += "\n\nДРУГИЕ ХРАНИЛИЩА НА КОМПЬЮТЕРЕ (только для сведения, чтобы понимать, что где лежит; переносить файлы в них НЕЛЬЗЯ, в ответе не используй):\n" + blk
+    return res
 
 
 def branch_tree(info, cands):
@@ -435,7 +443,7 @@ def rules_now():
     """Правила + уроки из ручных правок владелец (lessons.py → learned_rules.json); без уроков – просто правила."""
     try:
         import lessons
-        blk = lessons.prompt_block()
+        blk = lessons.prompt_block(skip_if_embedded=True)  # уроки, встроенные в сами правила, второй раз не добавляются
     except Exception:
         blk = ""
     try:  # правила могли поправить в интерфейсе («Правила для ИИ») – берём свежие
@@ -504,6 +512,11 @@ def main():
         other = other_drives()
         folders = folders | set(other)
         FULL = full_tree(info, other)
+        try:  # 2.4.0: файл «Структура для ИИ» обновляется при каждом запуске разбора
+            import ai_structure
+            ai_structure.regenerate(rows=rows, mtext=FULL)
+        except Exception as e:
+            print("структура для ИИ не обновилась: %s" % e, flush=True)
     by_folder = collections.defaultdict(list)
     for r in mo:
         by_folder[r["folder"]].append(r["name"])

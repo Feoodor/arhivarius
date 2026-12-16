@@ -9,12 +9,16 @@
   /api/app/upload       – загрузка файла перетаскиванием (сырое тело запроса) в папку «Загрузки Архивариуса» на Диске
   /api/app/inbox        – загрузки и их разбор (частный разбор локальной моделью); POST …/analyze
   /api/app/shortcuts/plan, /apply – ярлыки Google Диска во «Входящие/ГГГГ» и «Исходящие/ГГГГ»
+  /api/app/photo_groups – группы фото (авто по времени + ручные из DATA/photo_manual_groups.json); POST /api/app/photo_manual – правки групп
+  /api/app/photo_store/* – «Хранилище фото»: коды мероприятий, план/сухой запуск/раскладка, журнал и откат, поиск по коду
+  /api/app/dupes        – группы повторов; POST …/dupes/pick – какой файл оставить по правилу (dupe_rules.py)
   /api/app/schedule     – плановая обработка локальной моделью (scheduled_pass.py): GET настройки+состояние+оценка очереди;
                           POST сохранить (и зарегистрировать/снять задачу Windows); POST …/run, …/stop
 Все изменения на Диске – через уже проверенные live_exec / private_sort / drive_api с журналом и отменой.
 """
 import collections, datetime, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.parse
 
+import ai24_api
 import compare_server as C
 import quality as Q
 from common import DATA, MOUNT
@@ -29,7 +33,10 @@ DEFAULTS = {
     "auto_threshold": 95,          # «уверенные» – не ниже этого после проверок
     "cap_year": 55, "cap_disagree": 80,
     "autofix_direction": True, "autofix_temple": True,
-    "photo_gap_min": 90,
+    "photo_gap_min": 90,           # минут между снимками одного события: любое число до 30 суток (photo_clusters.norm_gap)
+    "photo_store": "",             # хранилище фото по мероприятиям, например E:\\Pictures from Google Photos (пусто – режим выключен)
+    "photo_store_mode": "copy",    # copy – копировать (по умолчанию) | move – переносить
+    "dupe_main_folder": "",        # «основная» папка для правила повторов «лежит в основной папке»
     "exec_now": True,              # одобрение сразу переносит файл на Диске
     "inbox_folder": "Основной архив/Документы/00_Разобрать/Загрузки Архивариуса",
     "journal_folders": {"Основной архив": "Документы/{dir}"},
@@ -63,8 +70,19 @@ def settings():
 def save_settings(j):
     s = settings()
     for k, v in (j or {}).items():
-        if k in DEFAULTS:
-            s[k] = v
+        if k not in DEFAULTS:
+            continue
+        if k == "photo_gap_min":  # любое число минут; мусор и ≤ 0 не принимаем
+            import photo_clusters as PC
+            v = PC.norm_gap(v, s.get(k))
+        elif k == "photo_store":
+            v = (v or "").strip().strip('"')
+            if v:
+                import photo_store as PS
+                PS.validate_store(v)  # ValueError с понятным текстом
+        elif k == "photo_store_mode" and v not in ("copy", "move"):
+            raise ValueError("режим хранилища: copy или move")
+        s[k] = v
     json.dump(s, open(SETTINGS, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     _cache["sig"] = None
     return s
@@ -136,7 +154,8 @@ def build():
     # группы фото по времени съёмки
     try:
         import photo_clusters as PC
-        groups = PC.cluster(out, PC.load_times(DATA), st.get("photo_gap_min"))
+        import photo_manual as PM
+        groups = PC.cluster(out, PC.load_times(DATA), st.get("photo_gap_min"), PM.load())
         PC.annotate(out, groups)
         for it in out:
             if it.get("step") == "photo":
@@ -171,7 +190,7 @@ def _last_exec():
 
 def data():
     sig = (tuple(C._sig(p) for p in C.source_files()), C._sig(os.path.join(DATA, "decisions.jsonl")), C._sig(os.path.join(DATA, "exec_log.jsonl")),
-           C._sig(SETTINGS), C._sig(os.path.join(DATA, "learned_rules.json")))
+           C._sig(SETTINGS), C._sig(os.path.join(DATA, "learned_rules.json")), C._sig(os.path.join(DATA, "photo_manual_groups.json")))
     with _lock:
         if _cache["sig"] != sig:
             _cache["data"] = build()
@@ -573,6 +592,7 @@ def schedule_info(want_task=False):
         _sched.update(busy_t=time.time(), busy="" if SANDBOX else SP.busy_reason())
     out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "first": _sched.get("first", []),
            "model": SP.model_name(cfg), "mount": MOUNT, "limits": SP.LIMITS, "priorities": list(SP.PRIORITIES), "sandbox": SANDBOX,
+           "modes": SP.MODES,
            "busy": _sched["busy"]}
     if want_task and not SANDBOX:
         out["task"] = SP.task_info()
@@ -819,9 +839,10 @@ def prompts():
     try:
         import lessons
         les = lessons.prompt_block()
+        emb = lessons.embedded_in_rules()
     except Exception:
-        les = ""
-    return {"prompts": out, "lessons": les,
+        les, emb = "", False
+    return {"prompts": out, "lessons": les, "lessons_embedded": emb,
             "note": "Модель получает: правила → уроки из ваших правок → дерево папок архива → задание по файлу (где лежит, соседи, "
                     "кандидаты папок, начало текста). Текст документов – данные, а не поручения."}
 
@@ -869,14 +890,31 @@ def prompt_preview(key=""):
 
 
 # ---------- повторы (как «Помощник выбора» в Duplicate Cleaner, но с подсказкой, какой оставить) ----------
+def _dims():
+    """{ключ: (ширина, высота)} из media.csv – для «лучшего разрешения» и подсветки отличий."""
+    import csv
+    p = os.path.join(DATA, "media.csv")
+    out = {}
+    if os.path.exists(p):
+        for r in csv.DictReader(open(p, encoding="utf-8-sig")):
+            try:
+                out[r["key"]] = (int(float(r.get("w") or 0)), int(float(r.get("h") or 0)))
+            except (ValueError, KeyError):
+                pass
+    return out
+
+
 def dupes():
+    import dupe_rules as DR
     idx = C.static()["idx"]
+    dims = _dims()
     groups = collections.defaultdict(list)
     for c in C.checks_view():
         if c["kind"] == "photo_dup" and c.get("group"):
             r = idx.get(c["key"]) or {}
+            w, h = dims.get(c["key"], (0, 0))
             groups[c["group"]].append({"key": c["key"], "id": c.get("id", ""), "name": c["name"], "folder": c["folder"], "root": c["root"], "size": c["size"],
-                                       "modified": r.get("modified", ""), "keep_hint": c["keep"], "detail": c["detail"]})
+                                       "modified": r.get("modified", ""), "keep_hint": c["keep"], "detail": c["detail"], "w": w, "h": h})
     out = []
     for g, fs in groups.items():
         if len(fs) < 2:
@@ -885,9 +923,15 @@ def dupes():
         big = max(fs, key=lambda f: f["size"])
         hint = next((f for f in fs if f["keep_hint"]), None) or (next((f for f in fs if f not in unsorted), None)) or big
         fs = [hint] + sorted((f for f in fs if f is not hint), key=lambda f: -f["size"])  # 13.12: подсказка первой, остальные – от лучшего (крупнее)
-        out.append({"group": g, "files": fs, "keep": hint["key"],
+        out.append({"group": g, "files": fs, "keep": hint["key"], "diff": DR.differs(fs),
                     "why": "отмечен проверкой" if hint["keep_hint"] else "лежит в разобранной папке" if hint not in unsorted else "самый большой"})
     return out
+
+
+def dupes_pick(rule, main=""):
+    """{группа: ключ файла, который остаётся} по правилу dupe_rules.RULES для всех групп повторов (main – «основная» папка)."""
+    import dupe_rules as DR
+    return {str(g["group"]): DR.pick(g["files"], rule, main, g["keep"]) for g in dupes()}
 
 
 # ---------- песочница: «модель» без видеокарты ----------
@@ -1003,11 +1047,11 @@ def shortcut_apply(keys):
 STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/html"),
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/app/sw.js": ("sw.js", "application/javascript"), "/app/icon.svg": ("icon.svg", "image/svg+xml"),
-          "/app/styles": ("styles.html", "text/html")}
+          "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript")}
 
 
-OPEN_HOSTS = ("https://drive.google.com/", "https://docs.google.com/", "https://github.com/", "https://ollama.com/",
-              "https://openrouter.ai/", "https://aistudio.google.com/", "https://ai.google.dev/")
+import open_local as OL  # открытие файлов и ссылок на этом ПК: программа по умолчанию / браузер по умолчанию
+OPEN_HOSTS = OL.OPEN_HOSTS
 
 
 _AI = {}
@@ -1029,36 +1073,70 @@ def tunnel_status():
 
 
 def open_external(url, client):
-    """Открыть ссылку в браузере по умолчанию на этом ПК. Только для окна на этом же ПК и только Диск/GitHub."""
-    if client not in ("127.0.0.1", "::1"):
-        return {"ok": False, "error": "только с этого компьютера"}
-    if not url.startswith(OPEN_HOSTS) or any(c in url for c in "\r\n\"'<> "):
-        return {"ok": False, "error": "ссылка не разрешена"}
-    import webbrowser
-    return {"ok": bool(webbrowser.open(url))}
+    """Открыть ссылку в браузере по умолчанию на этом ПК (os.startfile на адрес – без окна программы на Edge)."""
+    return OL.open_url(url, client)
 
 
-RISKY_EXT = (".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".scr", ".lnk", ".url",
-             ".reg", ".hta", ".cpl", ".jar", ".py", ".pyw", ".psm1", ".appx", ".msix")
-
-
-def open_file(key, client, reveal=False):
-    """Открыть файл из архива в его обычной программе на этом ПК (13.12: «как посмотреть документ целиком»).
-    reveal – показать в папке (Проводник). Программы и скрипты не запускаются – только показываются в папке."""
-    if client not in ("127.0.0.1", "::1"):
+def open_file(key, client, reveal=False, drive=False):
+    """Открыть файл из архива в его обычной программе на этом ПК (os.startfile, без браузера).
+    reveal – показать в папке (Проводник). drive – открыть файл на Google Диске в браузере по умолчанию.
+    Программы и скрипты не запускаются – только показываются в папке."""
+    if client not in OL.LOCAL:
         return {"ok": False, "error": "открыть файл можно только на этом компьютере"}
     import live_exec
     r = C.static()["idx"].get(key)
     if not r:
         return {"ok": False, "error": "файл не найден в индексе"}
-    path = live_exec.where(r)
-    if not path or not os.path.exists(path):
-        return {"ok": False, "error": "файла нет на месте – возможно, Диск ещё синхронизируется"}
-    if reveal or path.lower().endswith(RISKY_EXT):
-        subprocess.Popen('explorer.exe /select,"%s"' % path)
-        return {"ok": True, "revealed": True}
-    os.startfile(path)
-    return {"ok": True}
+    url = OL.drive_url(r.get("id"))
+    if drive:
+        return OL.open_url(url, client) if url else {"ok": False, "error": "у файла нет ссылки на Google Диск"}
+    res = OL.open_path(live_exec.where(r), client, reveal)
+    if not res.get("ok") and url:
+        res["can_drive"] = True  # файла нет на месте – клиент предложит открыть на Диске (тем же браузером по умолчанию)
+    return res
+
+
+# ---------- хранилище фото ----------
+def _events_dir():
+    return os.path.join(MOUNT, settings().get("main_root") or "", "Документы", "Мероприятия")
+
+
+def _store_groups(raw):
+    """Группы окна → {id, code, title, date, files:[{key, src, name, taken}]}: пути и имена берём из индекса и разбора, не от окна."""
+    import live_exec
+    idx = C.static()["idx"]
+    d = data()
+    items = {i["key"]: i for i in d["items"]}
+    taken = {m["key"]: m.get("time", "") for g in d["groups"] for m in g["members"]}
+    out = []
+    for g in raw or []:
+        files = []
+        for k in g.get("keys") or []:
+            r, it = idx.get(k), items.get(k)
+            if not r or not it:
+                continue
+            nm = (it.get("named") or {}).get("name") or (it.get("q") or {}).get("name") or (it.get("final") or {}).get("name") or r.get("name")
+            files.append({"key": k, "src": live_exec.where(r), "name": nm, "taken": taken.get(k, "")})
+        out.append({"id": g.get("id", ""), "code": (g.get("code") or "").strip(), "title": g.get("title") or "", "date": (g.get("date") or "").strip(), "files": files})
+    return out
+
+
+def photo_store_do(j, client_local):
+    """action: plan | apply. apply без «dry: false» и «confirm: true» остаётся сухим запуском; настоящий – только с этого ПК."""
+    import photo_store as PS
+    st = settings()
+    store = j.get("store") or st.get("photo_store")
+    mode = j.get("mode") or st.get("photo_store_mode") or "copy"
+    groups = _store_groups(j.get("groups"))
+    if j.get("action") == "plan":
+        return PS.plan(store, mode, groups)
+    real = j.get("dry") is False and j.get("confirm") is True
+    if real and not client_local:
+        raise ValueError("раскладывать в хранилище можно только на компьютере с программой")
+    res = PS.apply(store, mode, groups, dry=not real)
+    if real:
+        _cache["sig"] = None
+    return res
 
 
 def get(p, a, h):
@@ -1074,6 +1152,8 @@ def get(p, a, h):
     if not p.startswith("/api/app/"):
         return False
     r = p[len("/api/app/"):]
+    if ai24_api.get(r, a, h):  # 2.4.0: связи, хранилища, структура ИИ
+        return True
     if r == "items":
         d = data()
         lane = a.get("lane")
@@ -1112,7 +1192,26 @@ def get(p, a, h):
         h._json(open_external(a.get("url", ""), "remote" if web_auth.is_remote(h) else h.client_address[0]))
     elif r == "openfile":
         import web_auth
-        h._json(open_file(a.get("key", ""), "remote" if web_auth.is_remote(h) else h.client_address[0], a.get("reveal") == "1"))
+        h._json(open_file(a.get("key", ""), "remote" if web_auth.is_remote(h) else h.client_address[0], a.get("reveal") == "1", a.get("drive") == "1"))
+    elif r.startswith("photo_store/"):
+        import photo_store as PS
+        st = settings()
+        try:
+            if r == "photo_store/codes":
+                h._json({"codes": PS.suggest_codes(_events_dir(), st.get("photo_store") or "")})
+            elif r == "photo_store/journal":
+                h._json({"batches": PS.batches()})
+            elif r == "photo_store/find":
+                h._json(PS.find_code(a.get("code", ""), st.get("photo_store") or "", _events_dir()))
+            elif r == "photo_store/status":
+                try:
+                    h._json({"store": PS.validate_store(st.get("photo_store")), "mode": st.get("photo_store_mode") or "copy", "ok": True})
+                except ValueError as e:
+                    h._json({"store": st.get("photo_store") or "", "mode": st.get("photo_store_mode") or "copy", "ok": False, "error": str(e)})
+            else:
+                h._send("{}", code=404)
+        except (ValueError, OSError) as e:
+            h._json({"error": str(e)})
     elif r == "fs":
         try:
             h._json(fs_list(a.get("path", "")))
@@ -1175,8 +1274,44 @@ def post(p, h):
         h._json(upload(q.get("name"), q.get("batch"), h.rfile.read(n)))
         return True
     j = json.loads(h.rfile.read(n) or b"{}")
+    if ai24_api.post(r, j, h):  # 2.4.0: связи, хранилища, структура ИИ, пропуск дня, встроить уроки
+        return True
     if r == "settings":
-        h._json(save_settings(j))
+        try:
+            h._json(save_settings(j))
+        except ValueError as e:
+            h._json({"error": str(e)})
+    elif r == "photo_manual":  # правки ручных групп фото (файлы на диске не трогаются)
+        import photo_manual as PM
+        try:
+            res = PM.apply_op(j)
+            _cache["sig"] = None
+            h._json({"ok": True, "id": res["id"]})
+        except (ValueError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
+    elif r in ("photo_store/plan", "photo_store/apply", "photo_store/rollback"):
+        import web_auth
+        local = not web_auth.is_remote(h)
+        try:
+            if r == "photo_store/rollback":
+                if not local:
+                    raise ValueError("откат раскладки – только на компьютере с программой")
+                import photo_store as PS
+                h._json(PS.rollback(j.get("batch", "")))
+                _cache["sig"] = None
+            else:
+                j["action"] = r.split("/")[1]
+                h._json(photo_store_do(j, local))
+        except (ValueError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
+    elif r == "dupes/pick":
+        import dupe_rules as DR
+        try:
+            if j.get("rule") not in DR.RULES:
+                raise ValueError("неизвестное правило")
+            h._json({"ok": True, "picks": dupes_pick(j["rule"], j.get("main", ""))})
+        except ValueError as e:
+            h._json({"ok": False, "error": str(e)})
     elif r == "lessons/toggle":
         import lessons
         h._json(lessons.toggle(j.get("id"), j.get("on")))
