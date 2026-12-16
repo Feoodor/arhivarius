@@ -203,6 +203,8 @@ def collect(job):
     out = []
     if job.get("files") and not src:
         cand = [os.path.join(MOUNT, *f.strip("/").split("/")) for f in job["files"]]
+    elif job.get("files"):  # выбранные файлы из меню проводника – только они, без соседей по папке
+        cand = [os.path.join(src, f) for f in job["files"] if os.path.isfile(os.path.join(src, f))]
     else:
         cand = []
         for root, dirs, files in os.walk(base):
@@ -630,7 +632,7 @@ def decide(job, pkey, decision, name="", folder="", props=True, run=True):
     if not run and decision in ("move", "quarantine"):
         if prev and prev.get("decision") in ("move", "quarantine") and (prev.get("exec") or {}).get("ok"):
             raise ValueError("уже выполнено – сначала «Отменить»")
-        if decision == "move" and not folder.strip() and (rec.get("archive") or job_of(job).get("src_abs")):
+        if decision == "move" and not folder.strip() and (rec.get("archive") or (job_of(job).get("src_abs") and job_of(job).get("menu") != "rename")):
             raise ValueError("укажите папку в архиве, куда положить файл")
         d = {"pkey": pkey, "decision": decision, "name": name, "folder": folder, "time": time.strftime("%Y-%m-%d %H:%M:%S"),
              "exec": {"ok": None, "planned": True, "note": "решение записано, перенос – кнопкой «Перенести сейчас»"}}
@@ -655,7 +657,7 @@ def decide(job, pkey, decision, name="", folder="", props=True, run=True):
         elif decision == "move":
             if not folder.strip():
                 dst_dir, rel = os.path.dirname(src), ""
-                if rec.get("archive") or ext:
+                if rec.get("archive") or (ext and jb.get("menu") != "rename"):  # «Переименовать» из проводника – на месте
                     raise ValueError("укажите папку в архиве, куда положить файл")
             else:
                 dst_dir, rel = place(folder, root, base)

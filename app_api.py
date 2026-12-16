@@ -9,9 +9,11 @@
   /api/app/upload       – загрузка файла перетаскиванием (сырое тело запроса) в папку «Загрузки Архивариуса» на Диске
   /api/app/inbox        – загрузки и их разбор (частный разбор локальной моделью); POST …/analyze
   /api/app/shortcuts/plan, /apply – ярлыки Google Диска во «Входящие/ГГГГ» и «Исходящие/ГГГГ»
+  /api/app/schedule     – плановая обработка локальной моделью (scheduled_pass.py): GET настройки+состояние+оценка очереди;
+                          POST сохранить (и зарегистрировать/снять задачу Windows); POST …/run, …/stop
 Все изменения на Диске – через уже проверенные live_exec / private_sort / drive_api с журналом и отменой.
 """
-import collections, datetime, json, os, re, subprocess, threading, time, unicodedata, urllib.parse
+import collections, datetime, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.parse
 
 import compare_server as C
 import quality as Q
@@ -42,6 +44,7 @@ DEFAULTS = {
     "ai_provider": "ollama",       # кто разбирает: ollama (ИИ на компьютере) | openrouter | gemini (облачный по ключу API)
     "ai_model": "",                # модель для документов (пусто – по умолчанию провайдера)
     "ai_vision_model": "",         # модель для фото
+    "menu_model": "",              # меню проводника («На разбор», «Переименовать»): модель; пусто – как в программе
 }
 _cache = {"sig": None, "data": None}
 _lock = threading.RLock()
@@ -279,6 +282,12 @@ def journal(limit=300):
             op = "quarantine"
         rows.append({"ts": t, "key": "pv:%s:%s" % (j.get("job"), j.get("pkey")), "job": j.get("job"), "pkey": j.get("pkey"), "op": op,
                      "from": _rel(j.get("from")), "to": _rel(j.get("to")), "reason": "загрузки и перебор папок", "src": "private"})
+    back = {_rel(j.get("from")) for j in _jl("inbox_actions.jsonl") if j.get("op") == "back"}
+    for j in _jl("inbox_actions.jsonl")[-limit:]:
+        rows.append({"ts": j.get("ts"), "key": "inbox:" + _rel(j.get("to") if j.get("op") == "quarantine" else j.get("from")),
+                     "op": "quarantine" if j.get("op") == "quarantine" else "undo", "from": _rel(j.get("from")), "to": _rel(j.get("to")),
+                     "reason": "удалено из «Загрузок» без разбора" if j.get("op") == "quarantine" else "возвращено в «Загрузки»", "src": "inbox",
+                     "inbox_to": _rel(j.get("to")) if j.get("op") == "quarantine" and _rel(j.get("to")) not in back else ""})
     for j in _jl("shortcut_actions.jsonl")[-limit:]:
         if j.get("op") == "shortcut":
             rows.append({"ts": j.get("ts"), "key": "", "op": "shortcut", "from": "", "to": "%s/%s" % (j.get("parent_path") or j.get("parent") or "", j.get("name") or ""),
@@ -294,7 +303,7 @@ def journal(limit=300):
         r.pop("_i", None)
     seen = set()
     for r in rows:  # «Отменить» – только у последнего действия с файлом
-        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "rename", "quarantine", "copy")
+        r["latest"] = bool(r["key"]) and r["key"] not in seen and r["op"] in ("move", "rename", "quarantine", "copy") and (r["src"] != "inbox" or bool(r.get("inbox_to")))
         seen.add(r["key"])
     return rows
 
@@ -333,9 +342,78 @@ def upload(name, batch, body):
     return {"ok": True, "batch": batch, "name": os.path.basename(p), "size": len(body), "path": _rel(p)}
 
 
-def inbox():
+HIDDEN = "inbox_hidden.json"
+
+
+def _hidden():
+    try:
+        return set(json.load(open(os.path.join(DATA, HIDDEN), encoding="utf-8")).get("hidden", []))
+    except (OSError, ValueError):
+        return set()
+
+
+def inbox_hide(bid="", all_=False, show=False):
+    """«Убрать из списка» / «Очистить список» в «Загрузках» (13.12): файлы не трогаются, пачка просто не показывается."""
+    hid = _hidden()
+    if show:
+        hid = set()
+    elif all_:
+        hid |= {b["id"] for b in inbox(include_hidden=True)["batches"]}
+    elif bid:
+        hid.add(bid)
+    with open(os.path.join(DATA, HIDDEN), "w", encoding="utf-8") as f:
+        json.dump({"hidden": sorted(hid)}, f, ensure_ascii=False)
+    return {"ok": True, "hidden": len(hid)}
+
+
+def inbox_delete(batch, name="", all_=False):
+    """Удалить загруженный файл без разбора: в карантин своего диска (вернуть – из журнала). Ничего не удаляется насовсем."""
+    import live_exec
+    batch = os.path.basename(batch or "")
+    bd = os.path.join(inbox_root(), batch)
+    if not batch or not os.path.isdir(bd):
+        raise ValueError("пачки нет в папке загрузок")
+    names = sorted(f for f in os.listdir(bd) if os.path.isfile(os.path.join(bd, f))) if all_ else [os.path.basename(name or "")]
+    root = settings()["inbox_folder"].split("/")[0]
+    qd = os.path.join(MOUNT, root, live_exec.QUAR, time.strftime("%Y-%m-%d"), "Загрузки", batch)
+    done = []
+    for nm in names:
+        src = os.path.join(bd, nm)
+        if not nm or not os.path.isfile(src):
+            continue
+        os.makedirs(qd, exist_ok=True)
+        dst, i = os.path.join(qd, nm), 2
+        while os.path.exists(dst):
+            b, e = os.path.splitext(nm)
+            dst, i = os.path.join(qd, f"{b}_{i}{e}"), i + 1
+        os.rename(src, dst)
+        with open(os.path.join(DATA, "inbox_actions.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "op": "quarantine", "from": src, "to": dst}, ensure_ascii=False) + "\n")
+        done.append(nm)
+    return {"ok": bool(done), "deleted": done, "note": "" if done else "файлов нет"}
+
+
+def inbox_restore(to):
+    """Отменить удаление из «Загрузок»: файл возвращается в свою пачку."""
+    rows = [j for j in _jl("inbox_actions.jsonl") if j.get("op") == "quarantine" and _rel(j.get("to")) == to]
+    if not rows:
+        raise ValueError("нет такого действия в журнале")
+    j = rows[-1]
+    if not os.path.exists(j["to"]):
+        raise ValueError("файла уже нет в карантине")
+    if os.path.exists(j["from"]):
+        raise ValueError("на прежнем месте уже есть файл с таким именем")
+    os.makedirs(os.path.dirname(j["from"]), exist_ok=True)
+    os.rename(j["to"], j["from"])
+    with open(os.path.join(DATA, "inbox_actions.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "op": "back", "from": j["to"], "to": j["from"]}, ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
+def inbox(include_hidden=False):
     import private_sort as P
     root = inbox_root()
+    hid = set() if include_hidden else _hidden()
     jobs = {j["folder"]: j for j in P.jobs()}
     out = []
     if os.path.isdir(root):
@@ -346,6 +424,8 @@ def inbox():
             files = sorted(f for f in os.listdir(bd) if os.path.isfile(os.path.join(bd, f)))
             rel = settings()["inbox_folder"] + "/" + b
             job = jobs.get(rel)
+            if b in hid or (not files and not job):
+                continue
             its = P.items(job["id"]) if job else []
             for r in its:  # та же проверка кодом, что и в разборе: метка Вх/Исх, год, «Прочее»
                 pr = r.get("proposal") or {}
@@ -358,25 +438,46 @@ def inbox():
                     except Exception:
                         pass
                 r.pop("text_head", None)  # текст не нужен в списке
-            out.append({"batch": b, "folder": rel, "files": files, "job": job, "items": its})
-    for job in P.jobs():  # перебор папок с компьютера – тем же списком, с той же проверкой кодом
-        if not job.get("src_abs"):
+            out.append({"id": b, "batch": b, "folder": rel, "files": files, "job": job, "items": its})
+    inbox_rel = settings()["inbox_folder"].rstrip("/")
+    fresh = time.strftime("%Y%m%d", time.localtime(time.time() - 14 * 86400))
+    ext = []
+    for job in P.jobs():  # «Разобрать любую папку»: с компьютера и с Диска – тем же списком, с той же проверкой кодом
+        if "job:" + job["id"] in hid:
             continue
+        drive = not job.get("src_abs")
+        if drive:  # папка на Диске: видна, пока идёт разбор, и две недели после
+            fo = job.get("folder") or ""
+            if fo == inbox_rel or fo.startswith(inbox_rel + "/"):
+                continue  # это пачка из «Загрузок», она уже в списке выше
+            if not job_running(job) and job["id"][:8] < fresh:
+                continue
         its = P.items(job["id"])
         for r in its:
             pr = r.get("proposal") or {}
             if pr.get("name"):
                 try:
+                    root = (pr.get("folder") or "").split("/")[0] if drive else (job.get("root") or "")
                     q = Q.check(pr["name"], pr.get("folder", ""), r.get("text_head", ""), pr.get("pct"), orig_name=r.get("name"),
-                                root=job.get("root") or "", learned=Q.load_learned(DATA), settings=settings())
+                                root=root, learned=Q.load_learned(DATA), settings=settings())
                     r["q"] = {"name": q["name"], "pct": q["pct"], "checks": [c for c in q["checks"] if c["level"] != "ok"],
                               "folder_fix": q.get("folder_fix")}
                 except Exception:
                     pass
             r.pop("text_head", None)
-        out.append({"batch": job["folder"], "folder": job["src_abs"], "files": [], "job": job, "items": its, "external": True,
-                    "etalon": job.get("etalon_abs") or "", "copy": job.get("copy", True)})
-    return {"root": settings()["inbox_folder"], "batches": out, "busy": P.busy()}
+        if drive:
+            ext.append({"id": "job:" + job["id"], "batch": job["folder"].split("/")[-1] or job["folder"], "folder": job["folder"],
+                        "files": [], "job": job, "items": its, "drive": True})
+        else:
+            ext.append({"id": "job:" + job["id"], "batch": job["folder"], "folder": job["src_abs"], "files": [], "job": job, "items": its,
+                        "external": True, "etalon": job.get("etalon_abs") or "", "copy": job.get("copy", True)})
+    ext.sort(key=lambda b: not job_running(b["job"]))  # идущий разбор – первым, его видно сразу под карточкой
+    return {"root": settings()["inbox_folder"], "batches": ext + out, "busy": P.busy(), "hidden": len(_hidden())}
+
+
+def job_running(job):
+    st = (job or {}).get("state") or ""
+    return not any(w in st for w in ("готово", "ошибка", "остановлено"))
 
 
 def analyze(batch, engine="local"):
@@ -437,6 +538,220 @@ def sort_info(path):
     top = sum(1 for e in os.scandir(ap) if e.is_file())
     return {"exists": True, "path": ap, "on_drive": on_drive, "rel": os.path.relpath(ap, MOUNT).replace(os.sep, "/") if on_drive else "",
             "files": sum(1 for _ in _iter_files(ap, 5000)), "top_files": top}
+
+
+# ---------- плановая обработка локальной моделью ----------
+_sched = {"sig": None, "key": None, "q": None}
+
+
+def _sched_sig():
+    """Подпись файлов, от которых зависит очередь (чтобы не пересчитывать её на каждый запрос страницы)."""
+    names = ["index.csv", "decisions.jsonl", "live_actions.jsonl", "decide.jsonl", "decide_gemma.jsonl", "decide_recheck.jsonl",
+             "decide_sched.jsonl", "review.jsonl", "verify.jsonl", "checks.jsonl", "decide_q.jsonl", "app_settings.json",
+             "archivist_rules.md"]
+    out = []
+    for n in names:
+        fp = os.path.join(DATA, n) if n != "archivist_rules.md" else os.path.join(HERE, n)
+        try:
+            out.append((os.path.getmtime(fp), os.path.getsize(fp)))
+        except OSError:
+            out.append(None)
+    return tuple(out)
+
+
+def schedule_info(want_task=False):
+    """Настройки, состояние, оценка очереди («в очереди N, за M минут успеет около K»)."""
+    import scheduled_pass as SP
+    cfg = SP.load_schedule()
+    sig, key = _sched_sig(), json.dumps(cfg, sort_keys=True)
+    if _sched["sig"] != sig or _sched["key"] != key:
+        q = SP.build_queue(cfg)
+        _sched.update(sig=sig, key=key, q={k: v for k, v in q.items() if k not in ("keys", "items")}, first=[
+            {"name": it["name"], "folder": it["folder"], "why": "; ".join(it["reasons"])[:140], "kind": it["main"]} for it in q["items"][:8]])
+    q = dict(_sched["q"])
+    if time.time() - _sched.get("busy_t", 0) > 20:  # проверка занятости обращается к списку процессов – не чаще раза в 20 с
+        _sched.update(busy_t=time.time(), busy="" if SANDBOX else SP.busy_reason())
+    out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "first": _sched.get("first", []),
+           "model": SP.model_name(cfg), "mount": MOUNT, "limits": SP.LIMITS, "priorities": list(SP.PRIORITIES), "sandbox": SANDBOX,
+           "busy": _sched["busy"]}
+    if want_task and not SANDBOX:
+        out["task"] = SP.task_info()
+    return out
+
+
+def schedule_estimate(j):
+    """Оценка очереди для значений, ещё не сохранённых (пока человек меняет поля на странице)."""
+    import scheduled_pass as SP
+    cfg = SP.validate(j, SP.load_schedule())
+    q = SP.build_queue(cfg)
+    q = {k: v for k, v in q.items() if k not in ("keys", "items")}
+    return {"queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "settings": cfg}
+
+
+def schedule_save(j, remote=False):
+    """Сохранить расписание; для «включено» создаётся задача Windows, для «выключено» или «только вручную» – снимается.
+    Задачу Windows создаёт и снимает только компьютер с программой, не вход из интернета."""
+    import scheduled_pass as SP
+    cfg = SP.save_schedule(j)
+    _sched["sig"] = None
+    res = {"ok": True, "settings": cfg, "task": {"action": "none"}}
+    if not j.get("apply_task", True):
+        return res
+    want = cfg["enabled"] and cfg["every_days"] > 0
+    if remote:
+        res["task"] = {"action": "skipped", "note": "задачу Windows можно создать или снять только на самом компьютере с программой"}
+        return res
+    if SANDBOX:  # песочница: команду собираем и показываем, Windows не трогаем
+        res["task"] = {"action": "register" if want else "unregister", "simulated": True,
+                       **(SP.register(cfg, dry_run=True) if want else SP.unregister(dry_run=True))}
+        return res
+    r = SP.register(cfg) if want else SP.unregister()
+    res["task"] = {"action": "register" if want else "unregister", **r}
+    res["ok"] = bool(r.get("ok"))
+    if not r.get("ok"):
+        res["error"] = "Настройки сохранены, но задача Windows не создана: " + (r.get("note") or "ошибка планировщика")
+    return res
+
+
+def schedule_run(j):
+    import scheduled_pass as SP
+    mins = j.get("minutes")
+    return SP.start_background(SP._int(mins, "Минут работы") if mins not in (None, "") else None, j.get("folder") or None)
+
+
+def schedule_stop():
+    import scheduled_pass as SP
+    if not SP.running_pid() and not SP.snapshot().get("running"):
+        return {"ok": False, "error": "сейчас ничего не идёт"}
+    SP.request_stop()
+    return {"ok": True, "note": "остановится после текущего файла"}
+
+
+# ---------- меню проводника: «Архивариус: на разбор» и «Архивариус: переименовать» ----------
+# Проводник запускает команду меню отдельно для каждого выделенного файла, поэтому файлы одного
+# выделения собираются здесь в одно задание: оно стартует, когда новые файлы перестают приходить.
+MENU_WAIT = 4.0
+_menu = {}
+MENU_VERBS = {"sort": "Архивариус: на разбор", "rename": "Архивариус: переименовать", "folder": "Архивариус: разобрать папку"}
+
+
+def menu_send(mode, paths):
+    if mode not in MENU_VERBS:
+        raise ValueError("неизвестное действие меню: " + str(mode))
+    paths = [os.path.abspath(str(p).strip().strip('"')) for p in (paths or []) if str(p).strip()]
+    if mode == "folder":
+        if not paths or not os.path.isdir(paths[0]):
+            raise ValueError("папка не найдена")
+        job = sort_folder(paths[0], model=settings().get("menu_model") or "")
+        return {"ok": True, "open": True, "job": job.get("id")}
+    paths = [p for p in paths if os.path.isfile(p)]
+    if not paths:
+        raise ValueError("файл не найден")
+    with _lock:
+        g = _menu.get(mode)
+        first = g is None
+        if first:
+            g = _menu[mode] = {"files": [], "timer": None}
+        g["files"] += [p for p in paths if p not in g["files"]]
+        if g["timer"]:
+            g["timer"].cancel()
+        g["timer"] = threading.Timer(MENU_WAIT, _menu_flush, (mode,))
+        g["timer"].daemon = True
+        g["timer"].start()
+        n = len(g["files"])
+    return {"ok": True, "open": first, "count": n}
+
+
+def _menu_flush(mode):
+    with _lock:
+        g = _menu.pop(mode, None)
+    if not g:
+        return
+    try:
+        menu_jobs(mode, g["files"])
+    except Exception as e:  # ошибку видно в журнале сервера; файлы не тронуты
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), "меню проводника:", mode, repr(e))
+
+
+def menu_jobs(mode, files):
+    """Одно задание на каждую папку, из которой пришли файлы (в проводнике выделение обычно из одной папки)."""
+    import private_sort as P
+    import private_api
+    s = settings()
+    model = MODELS.get(s.get("menu_model") or "")
+    by_dir = collections.OrderedDict()
+    for f in files:
+        by_dir.setdefault(os.path.dirname(f), []).append(os.path.basename(f))
+    out = []
+    for d, names in by_dir.items():
+        if os.path.normcase(d) == os.path.normcase(MOUNT) or os.path.normcase(d).startswith(os.path.normcase(MOUNT) + os.sep):
+            rel = os.path.relpath(d, MOUNT).replace(os.sep, "/")  # файлы уже на Диске – перенос и переименование внутри Диска
+            job = P.new_job(rel, False, files=[rel + "/" + n for n in names], model_doc=model)
+        elif mode == "rename":  # переименовать на месте: место ИИ ищет только внутри этой же папки
+            job = P.new_job("", False, files=names, model_doc=model, src_abs=d, etalon_abs=d, copy=False)
+        else:  # на разбор в архив по его дереву папок; оригиналы – как в «Настройках» (по умолчанию копия)
+            job = P.new_job("", False, files=names, model_doc=model, src_abs=d, etalon_abs=s["etalon"] or "",
+                            copy=s["sort_copy"], root="" if s["etalon"] else s["main_root"])
+        job["menu"] = mode
+        P.save_job(job)
+        out.append(job)
+        if os.environ.get("ARH_NO_WORKER") == "1":
+            sandbox_brain(job)
+    private_api.ensure_worker()
+    return out
+
+
+def _menu_cmd():
+    """Команда для реестра: собранная программа (.exe) или pythonw с menu_send.pyw из исходников."""
+    if getattr(sys, "frozen", False):
+        return '"%s" menu_send.py' % sys.executable  # launcher.py запускает скрипт из комплекта
+    pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")  # без окна консоли
+    return '"%s" "%s"' % (pyw if os.path.exists(pyw) else sys.executable, os.path.join(HERE, "menu_send.py"))
+
+
+def _menu_icon():
+    for p in (os.path.join(HERE, "packaging", "arhivarius.ico"), os.path.join(os.path.dirname(sys.executable), "arhivarius.ico")):
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+def menu_status():
+    if os.name != "nt":
+        return {"supported": False, "installed": False}
+    import winreg
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\*\shell\ArhivariusSort"))
+        return {"supported": True, "installed": True}
+    except OSError:
+        return {"supported": True, "installed": False}
+
+
+def menu_install(on=True):
+    """Пункты в меню проводника для текущего пользователя (HKCU, без прав администратора).
+    В Windows 11 они в «Показать дополнительные параметры» (Shift+F10)."""
+    if os.name != "nt":
+        raise ValueError("меню проводника есть только в Windows")
+    import winreg
+    keys = [(r"Software\Classes\*\shell\ArhivariusSort", "sort", "%1"), (r"Software\Classes\*\shell\ArhivariusRename", "rename", "%1"),
+            (r"Software\Classes\Directory\shell\ArhivariusFolder", "folder", "%1")]
+    for k, mode, arg in keys:
+        if not on:
+            for sub in (k + r"\command", k):
+                try:
+                    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+                except OSError:
+                    pass
+            continue
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, k) as h:
+            winreg.SetValueEx(h, "MUIVerb", 0, winreg.REG_SZ, MENU_VERBS[mode])
+            winreg.SetValueEx(h, "MultiSelectModel", 0, winreg.REG_SZ, "Player")  # без предела в 15 файлов
+            ico = _menu_icon()
+            if ico:
+                winreg.SetValueEx(h, "Icon", 0, winreg.REG_SZ, ico)
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, k + r"\command") as h:
+            winreg.SetValueEx(h, "", 0, winreg.REG_SZ, '%s %s "%s"' % (_menu_cmd(), mode, arg))
+    return menu_status()
 
 
 def sort_folder(path, etalon=None, copy=None, recursive=True, model=""):
@@ -569,6 +884,7 @@ def dupes():
         unsorted = [f for f in fs if C.S8.UNSORTED.search(f["folder"])]
         big = max(fs, key=lambda f: f["size"])
         hint = next((f for f in fs if f["keep_hint"]), None) or (next((f for f in fs if f not in unsorted), None)) or big
+        fs = [hint] + sorted((f for f in fs if f is not hint), key=lambda f: -f["size"])  # 13.12: подсказка первой, остальные – от лучшего (крупнее)
         out.append({"group": g, "files": fs, "keep": hint["key"],
                     "why": "отмечен проверкой" if hint["keep_hint"] else "лежит в разобранной папке" if hint not in unsorted else "самый большой"})
     return out
@@ -722,6 +1038,29 @@ def open_external(url, client):
     return {"ok": bool(webbrowser.open(url))}
 
 
+RISKY_EXT = (".exe", ".bat", ".cmd", ".com", ".msi", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".scr", ".lnk", ".url",
+             ".reg", ".hta", ".cpl", ".jar", ".py", ".pyw", ".psm1", ".appx", ".msix")
+
+
+def open_file(key, client, reveal=False):
+    """Открыть файл из архива в его обычной программе на этом ПК (13.12: «как посмотреть документ целиком»).
+    reveal – показать в папке (Проводник). Программы и скрипты не запускаются – только показываются в папке."""
+    if client not in ("127.0.0.1", "::1"):
+        return {"ok": False, "error": "открыть файл можно только на этом компьютере"}
+    import live_exec
+    r = C.static()["idx"].get(key)
+    if not r:
+        return {"ok": False, "error": "файл не найден в индексе"}
+    path = live_exec.where(r)
+    if not path or not os.path.exists(path):
+        return {"ok": False, "error": "файла нет на месте – возможно, Диск ещё синхронизируется"}
+    if reveal or path.lower().endswith(RISKY_EXT):
+        subprocess.Popen('explorer.exe /select,"%s"' % path)
+        return {"ok": True, "revealed": True}
+    os.startfile(path)
+    return {"ok": True}
+
+
 def get(p, a, h):
     """True – ответили; False – не наш адрес."""
     if p in STATIC:
@@ -763,9 +1102,17 @@ def get(p, a, h):
         h._json(shortcut_plan())
     elif r == "sort_info":
         h._json(sort_info(a.get("path", "")))
+    elif r == "schedule":
+        try:
+            h._json(schedule_info(a.get("task") == "1"))
+        except (ValueError, OSError) as e:
+            h._json({"error": str(e)})
     elif r == "open":  # внешняя ссылка – в обычном браузере пользователя (окно программы – с чистым профилем)
         import web_auth
         h._json(open_external(a.get("url", ""), "remote" if web_auth.is_remote(h) else h.client_address[0]))
+    elif r == "openfile":
+        import web_auth
+        h._json(open_file(a.get("key", ""), "remote" if web_auth.is_remote(h) else h.client_address[0], a.get("reveal") == "1"))
     elif r == "fs":
         try:
             h._json(fs_list(a.get("path", "")))
@@ -799,6 +1146,8 @@ def get(p, a, h):
                 h._json(AP.pull_status())
         except Exception as e:
             h._json({"error": f"{type(e).__name__}: {e}"[:300]})
+    elif r == "menu/status":
+        h._json(menu_status())
     elif r == "version":
         import app_update
         h._json(app_update.status(settings().get("update_repo", ""), force=a.get("force") == "1"))
@@ -836,8 +1185,40 @@ def post(p, h):
         h._json(lessons.rebuild())
     elif r == "inbox/analyze":
         h._json(analyze(j.get("batch"), j.get("engine", "local")))
+    elif r in ("inbox/hide", "inbox/delete", "inbox/restore"):
+        try:
+            if r == "inbox/hide":
+                h._json(inbox_hide(j.get("id", ""), bool(j.get("all")), bool(j.get("show"))))
+            elif r == "inbox/delete":
+                h._json(inbox_delete(j.get("batch", ""), j.get("name", ""), bool(j.get("all"))))
+            else:
+                h._json(inbox_restore(j.get("to", "")))
+        except (ValueError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
     elif r == "shortcuts/apply":
         h._json(shortcut_apply(j.get("keys")))
+    elif r in ("menu", "menu/install"):
+        import web_auth
+        if web_auth.is_remote(h):  # меню проводника – только с самого компьютера
+            h._json({"ok": False, "error": "доступно только на компьютере с программой"})
+        else:
+            try:
+                h._json(menu_send(j.get("mode"), j.get("paths")) if r == "menu" else menu_install(bool(j.get("on", True))))
+            except Exception as e:
+                h._json({"ok": False, "error": f"{e}"[:300]})
+    elif r in ("schedule", "schedule/estimate", "schedule/run", "schedule/stop"):
+        import web_auth
+        try:
+            if r == "schedule":
+                h._json(schedule_save(j, remote=web_auth.is_remote(h)))
+            elif r == "schedule/estimate":
+                h._json(schedule_estimate(j))
+            elif r == "schedule/run":
+                h._json(schedule_run(j))
+            else:
+                h._json(schedule_stop())
+        except (ValueError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
     elif r == "update/install":
         import app_update
         try:

@@ -112,7 +112,13 @@ def install(repo):
 
     def run():
         try:
-            dst = os.path.join(tempfile.mkdtemp(prefix="arh_update_"), os.path.basename(a["name"]))
+            # 13.12: скачиваем в папку данных программы (обычно D:), а не во временную на C: – там часто нет места
+            try:
+                os.makedirs(os.path.join(DATA, "updates"), exist_ok=True)
+                tmp = tempfile.mkdtemp(prefix="arh_update_", dir=os.path.join(DATA, "updates"))
+            except OSError:
+                tmp = tempfile.mkdtemp(prefix="arh_update_")
+            dst = os.path.join(tmp, os.path.basename(a["name"]))
             req = urllib.request.Request(a["url"], headers={"User-Agent": "Arhivarius-update-check"})
             with urllib.request.urlopen(req, timeout=60) as r, open(dst, "wb") as f:
                 _dl["total"] = int(r.headers.get("Content-Length") or _dl["total"] or 0)

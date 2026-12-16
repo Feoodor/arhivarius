@@ -1,7 +1,7 @@
 """Доступ к Google Drive API (официальная библиотека Google).
 
-Ключ приложения: D:/ArchivariusData/secrets/client_secret.json (скачан из Google Cloud Console, тип «Приложение для компьютера»).
-Токен после первого входа: D:/ArchivariusData/secrets/token.json. Ни ключ, ни токен не кладутся на Диск.
+Ключ приложения: D:/Arhivarius/Data/secrets/client_secret.json (скачан из Google Cloud Console, тип «Приложение для компьютера»).
+Токен после первого входа: D:/Arhivarius/Data/secrets/token.json. Ни ключ, ни токен не кладутся на Диск.
   python drive_api.py            – первый вход (откроется браузер) и проверка: список общих дисков
 """
 import os

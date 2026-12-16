@@ -20,10 +20,10 @@ import json, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 DEFAULTS = {
-    "data_dir": r"D:\ArchivariusData",  # на C: мало места
+    "data_dir": r"D:\Arhivarius\Data",  # на C: мало места
     "mount": r"G:\Общие диски",
     "ai_dir": r"E:\AI",
-    "secrets_dir": "D:/ArchivariusData/secrets",
+    "secrets_dir": "D:/Arhivarius/Data/secrets",
     "ollama_url": "http://localhost:11434",
     "soffice": r"C:\Program Files\LibreOffice\program\soffice.exe",
     "font": r"C:\Windows\Fonts\arial.ttf",  # с кириллицей

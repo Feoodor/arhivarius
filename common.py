@@ -178,3 +178,22 @@ def load_index():
         return []
     with open(os.path.join(DATA, "index.csv"), encoding="utf-8-sig") as f:
         return list(csv.DictReader(f))
+
+
+_RV = {"sig": None, "val": ""}
+
+
+def rules_version():
+    """Короткий хеш редакции правил: archivist_rules.md + prompts/rules_compact.md (8 знаков; пусто, если файлов нет).
+    Пишется в каждую новую запись решения (поле rules_ver): по нему плановая обработка находит решения «по прежним правилам»."""
+    import hashlib
+    here = os.path.dirname(os.path.abspath(__file__))
+    files = [os.path.join(here, "archivist_rules.md"), os.path.join(here, "prompts", "rules_compact.md")]
+    sig = tuple((os.path.getmtime(f), os.path.getsize(f)) if os.path.exists(f) else None for f in files)
+    if _RV["sig"] != sig:
+        h = hashlib.sha1()
+        for f in files:
+            if os.path.exists(f):
+                h.update(open(f, "rb").read().replace(b"\r\n", b"\n"))  # перевод строк не меняет редакцию
+        _RV.update(sig=sig, val=h.hexdigest()[:8] if any(sig) else "")
+    return _RV["val"]

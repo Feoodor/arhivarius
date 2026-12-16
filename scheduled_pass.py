@@ -1,0 +1,813 @@
+"""Плановая обработка локальной моделью (с 2.3.0): компьютер сам «мощно поработает» по расписанию, в пределах лимита времени.
+
+Что делает: выбирает очередь файлов в выбранной папке архива –
+  (а) ещё не разобранные моделью;
+  (б) решения с замечаниями проверок или несогласием моделей;
+  (в) решения старше N дней или принятые по другой редакции правил (hash archivist_rules.md + prompts/rules_compact.md);
+исключает всё, по чему человек уже принял решение (decisions.jsonl, live_actions.jsonl), и запускает step8_decide.py
+с общим дедлайном. Ответы пишутся в DATA/decide_sched.jsonl (не в decide.jsonl: прежнее не затирается) и видны в таблице
+как вариант «повтор» (compare_server читает этот файл так же, как decide_recheck.jsonl).
+
+Команды:
+  python scheduled_pass.py run [--minutes N] [--manual] [--folder ПАПКА] [--dry-run]
+  python scheduled_pass.py --dry-run          размер и состав очереди, «сколько успеет за бюджет», ничего не запускается
+  python scheduled_pass.py register|unregister [--dry-run]   задача Windows «Arhivarius scheduled pass» (schtasks)
+  python scheduled_pass.py status
+Настройки – DATA/app_settings.json, ключ "schedule"; состояние – DATA/scheduled_pass_state.json;
+остановить – файл DATA/scheduled_pass.STOP (проверяется после каждого файла); один экземпляр – DATA/scheduled_pass.pid.
+Не запускается, пока идёт конвейер (pipeline.lock), частный разбор, повторный разбор по кнопке или чужой этап на видеокарте.
+"""
+import csv, datetime, glob, json, os, re, subprocess, sys, tempfile, time
+
+import common
+from common import DATA, MOUNT, ROOTS, rules_version
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TASK_NAME = "Arhivarius scheduled pass"
+OUT_NAME = "decide_sched"          # DATA/decide_sched.jsonl
+DEFAULT_MODEL = "gemma4:26b-a4b"
+PRIORITIES = ("проблемные сначала", "новые сначала", "старые сначала")
+DEFAULTS = {"enabled": False, "folder": "", "budget_minutes": 90, "start_time": "02:00", "every_days": 1,
+            "redo_after_days": 0, "redo_on_new_rules": False, "model": "", "priority": PRIORITIES[0]}
+LIMITS = {"budget_minutes": (5, 720), "every_days": (0, 14), "redo_after_days": (0, 3650)}
+UNSORTED = re.compile(r"разобрать|перенести|неразобр", re.I)  # как в step8_decide
+SOFT_WORDS = ("без цитаты", "не подтвержд")                    # мягкие замечания (как в compare_server): не считаются проблемой
+GPU_SCRIPTS = re.compile(r"step(?:4b_ocr|4c_ocr_pdf|6_embed|8_decide|8b_review|8c_verify|8e_embverify|8q_second|11_mm_embed|13_images)"
+                         r"|compare_models|model_compare|pipeline\.py")
+STARTUP_SEC = 90          # прогрев модели при расчёте «успеет»
+DEFAULT_SEC_PER_FILE = 40  # пока нет данных о скорости
+GRACE_SEC = 600           # сколько ждать завершения последнего файла после дедлайна, прежде чем прервать
+BELOW_NORMAL = 0x00004000
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0)
+
+
+def p(*parts):
+    return os.path.join(DATA, *parts)
+
+
+def now_iso(t=None):
+    return datetime.datetime.fromtimestamp(t or time.time()).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def log(msg):
+    try:
+        with open(p("scheduled_pass.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except OSError:
+        pass
+
+
+def _read_json(path, default):
+    try:
+        return json.load(open(path, encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+# ---------- настройки ----------
+def main_root():
+    return (_read_json(p("app_settings.json"), {}).get("main_root") or "Основной архив").strip()
+
+
+def _inside(path, base):
+    path, base = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(base))
+    return path == base or path.startswith(base.rstrip("\\/") + os.sep)
+
+
+def normalize_folder(raw, main=None):
+    """Папка архива «Диск/путь/…» (через /). Принимает и путь на компьютере внутри Google Диска (из окна выбора папки).
+    Только внутри разрешённых корней: диск архива из ROOTS или папка первого уровня в MOUNT; «..» и недопустимые знаки – ошибка."""
+    raw = (raw or "").strip().strip('"')
+    if not raw:
+        return main if main is not None else main_root()
+    if re.match(r"^[A-Za-z]:[\\/]|^\\\\|^/", raw):
+        ap = os.path.abspath(raw)
+        if not _inside(ap, MOUNT):
+            raise ValueError("папка должна быть на Google Диске (внутри архива), а не на компьютере: " + raw)
+        raw = os.path.relpath(ap, MOUNT)
+    parts = [x for x in re.split(r"[\\/]+", raw) if x not in ("", ".")]
+    if not parts or parts == ["."]:
+        raise ValueError("выберите диск архива или папку внутри него, а не весь «Общий диск»")
+    if ".." in parts or any(re.search(r'[<>:"|?*\x00-\x1f]', x) for x in parts):
+        raise ValueError("в пути папки недопустимые знаки: " + raw)
+    if parts[0] not in set(ROOTS.values()) and not os.path.isdir(os.path.join(MOUNT, parts[0])):
+        raise ValueError("нет такого диска архива: «%s»" % parts[0])
+    return "/".join(parts)
+
+
+def _int(v, name):
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        raise ValueError("%s: нужно число" % name)
+    try:
+        f = float(str(v).replace(",", ".").strip())
+    except ValueError:
+        raise ValueError("%s: нужно число" % name)
+    if f != int(f):
+        raise ValueError("%s: нужно целое число" % name)
+    return int(f)
+
+
+def _bool(v, name):
+    if isinstance(v, bool):
+        return v
+    if v in (0, 1) and not isinstance(v, float):
+        return bool(v)
+    raise ValueError("%s: нужно «да» или «нет»" % name)
+
+
+def validate(j, base=None):
+    """Проверяет значения и возвращает полный набор настроек; при ошибке – ValueError с понятным текстом.
+    j – присланные поля (можно часть), base – что уже сохранено."""
+    s = dict(DEFAULTS)
+    s.update({k: v for k, v in (base or {}).items() if k in DEFAULTS})
+    for k, v in (j or {}).items():
+        if k not in DEFAULTS:
+            continue  # лишние поля игнорируем
+        if k in ("enabled", "redo_on_new_rules"):
+            s[k] = _bool(v, k)
+        elif k in LIMITS:
+            n = _int(v, {"budget_minutes": "Минут работы", "every_days": "Раз в N дней", "redo_after_days": "Дней давности"}[k])
+            lo, hi = LIMITS[k]
+            if not lo <= n <= hi:
+                raise ValueError("%s: допустимо от %d до %d" % ({"budget_minutes": "минут работы", "every_days": "дней между запусками (0 – только вручную)",
+                                                                  "redo_after_days": "дней давности (0 – выключено)"}[k], lo, hi))
+            s[k] = n
+        elif k == "start_time":
+            m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(v).strip())
+            if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+                raise ValueError("время запуска: нужно ЧЧ:ММ, например 02:00")
+            s[k] = "%02d:%s" % (int(m.group(1)), m.group(2))
+        elif k == "priority":
+            if v not in PRIORITIES:
+                raise ValueError("порядок очереди: одно из «%s»" % "», «".join(PRIORITIES))
+            s[k] = v
+        elif k == "model":
+            v = str(v or "").strip()
+            if v and not re.fullmatch(r"[\w.\-:/]{1,80}", v):
+                raise ValueError("название модели: только буквы, цифры и . - : /")
+            s[k] = v
+        elif k == "folder":
+            s[k] = normalize_folder(v) if str(v or "").strip() else ""
+    return s
+
+
+def load_schedule():
+    """Настройки с умолчаниями (испорченные значения заменяются умолчанием, а не ломают страницу). folder пуст → main_root."""
+    raw = _read_json(p("app_settings.json"), {}).get("schedule")
+    s = dict(DEFAULTS)
+    for k, v in (raw if isinstance(raw, dict) else {}).items():
+        try:
+            s.update(validate({k: v}, s) if k in DEFAULTS else {})
+        except ValueError:
+            pass
+    s["folder"] = s["folder"] or main_root()
+    return s
+
+
+def save_schedule(j):
+    s = validate(j, load_schedule())
+    st = _read_json(p("app_settings.json"), {})
+    st["schedule"] = s
+    _write_json(p("app_settings.json"), st)
+    s = dict(s)
+    s["folder"] = s["folder"] or main_root()
+    return s
+
+
+def model_name(cfg=None):
+    m = ((cfg or load_schedule()).get("model") or "").strip()
+    if m:
+        return m
+    try:
+        return open(p("chosen_model.txt"), encoding="utf-8").read().strip() or DEFAULT_MODEL
+    except OSError:
+        return DEFAULT_MODEL
+
+
+# ---------- чтение данных ----------
+def _jsonl(path):
+    try:
+        f = open(path, encoding="utf-8-sig")
+    except OSError:
+        return
+    with f:
+        for l in f:
+            try:
+                j = json.loads(l)
+            except ValueError:
+                continue  # строка ещё дописывается
+            if isinstance(j, dict):
+                yield j
+
+
+def _load_index():
+    try:
+        with open(p("index.csv"), encoding="utf-8-sig") as f:
+            return list(csv.DictReader(f))
+    except OSError:
+        return []
+
+
+def _norm(s):
+    return (s or "").replace("\\", "/").strip("/").casefold().replace("ё", "е")
+
+
+def _ts(s):
+    try:
+        return datetime.datetime.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+
+
+def human_keys():
+    """Ключи, по которым человек уже принял решение: decisions.jsonl (кроме отменённых) и live_actions.jsonl (кроме возвратов)."""
+    last = {}
+    for j in _jsonl(p("decisions.jsonl")):
+        if j.get("key"):
+            last[j["key"]] = j.get("decision")
+    out = {k for k, d in last.items() if d != "undo"}
+    last = {}
+    for j in _jsonl(p("live_actions.jsonl")):
+        if j.get("key"):
+            last[j["key"]] = j.get("op")
+    return out | {k for k, o in last.items() if o != "back"}
+
+
+# файл → название источника; позже в списке = новее при равенстве или отсутствии ts
+MODEL_SOURCES = (("decide_gemma.jsonl", "gemma"), ("decide.jsonl", "итог"), ("decide_recheck.jsonl", "повтор"), (OUT_NAME + ".jsonl", "план"))
+
+
+def model_records():
+    """{ключ: (запись, источник)} – последний ответ модели по каждому ключу (строки с ошибкой без final пропускаются)."""
+    out = {}
+    for fn, src in MODEL_SOURCES:
+        for j in _jsonl(p(fn)):
+            k = j.get("key")
+            if not k or not isinstance(j.get("final"), dict):
+                continue
+            old = out.get(k)
+            if old and old[0].get("ts") and j.get("ts") and j["ts"] < old[0]["ts"]:
+                continue
+            out[k] = (j, src)
+    return out
+
+
+def _last_by_key(name):
+    return {j["key"]: j for j in _jsonl(p(name)) if j.get("key")}
+
+
+def problems(k, rec, review, verify, checks, second):
+    """Причины, по которым решение стоит перепроверить (замечания проверок, несогласие моделей)."""
+    out = []
+    hard = [b for b in (rec.get("bad_final") or []) if not any(w in b for w in SOFT_WORDS)]
+    if hard:
+        out.append("замечания проверок: " + "; ".join(hard)[:120])
+    if rec.get("agree") is False:
+        out.append("два прохода модели не согласны")
+    if (rec.get("final") or {}).get("confidence") == "low":
+        out.append("низкая уверенность")
+    rv = review.get(k) or {}
+    if rv.get("verdict") in ("move", "human"):
+        out.append("сверка по папке: " + ("лучше в другую" if rv["verdict"] == "move" else "нужен человек"))
+    if (verify.get(k) or {}).get("ok") is False:
+        out.append("непохож на соседей по смыслу")
+    if k in checks:
+        out.append("проверка файла: " + checks[k])
+    q = second.get(k)
+    if q and isinstance(q.get("final"), dict):
+        a, b = rec.get("final") or {}, q["final"]
+        fa = _norm(a.get("target_folder") or a.get("new_folder"))
+        fb = _norm(b.get("target_folder") or b.get("new_folder"))
+        if fa and fb and fa != fb:
+            out.append("модели предлагают разные папки")
+    return out
+
+
+def _is_junk(r):
+    n = (r.get("name") or "").lower()
+    return (r.get("mime") == "application/vnd.google-apps.shortcut" or n.endswith((".lnk", ".url", ".tmp")) or n.startswith("~$")
+            or r.get("name") == "_О папке.txt")
+
+
+def build_queue(cfg=None, now=None, rows=None):
+    """Очередь ключей по настройкам. Возвращает {"keys": [...], "items": [...], counts…}; дублей нет, решённое человеком исключено."""
+    cfg = cfg or load_schedule()
+    now = now or datetime.datetime.now()
+    cur = rules_version()
+    folder = _norm(cfg["folder"] or main_root())
+    rows = _load_index() if rows is None else rows
+    recs = model_records()
+    human = human_keys()
+    review, verify, second = _last_by_key("review.jsonl"), _last_by_key("verify.jsonl"), _last_by_key("decide_q.jsonl")
+    checks = {}
+    for j in _jsonl(p("checks.jsonl")):
+        if j.get("key") and j.get("kind") != "photo_dup":
+            checks.setdefault(j["key"], str(j.get("kind")))
+    explicit = folder != _norm(main_root())  # выбрана конкретная папка, а не весь главный диск
+    unsorted_keys = set()
+    try:
+        with open(p("proposals.csv"), encoding="utf-8-sig") as f:
+            unsorted_keys = {x["key"] for x in csv.DictReader(f) if x.get("unsorted") == "1"}
+    except OSError:
+        pass
+    items, seen, skipped_human = {}, set(), 0
+    for r in rows:
+        k = r.get("key")
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        full = _norm((r.get("root") or "") + "/" + (r.get("folder") or "").strip("/"))
+        if not (full == folder or full.startswith(folder + "/")) or not (r.get("root") or "").startswith("Основной архив"):
+            continue  # вне папки или не основной корень архива (так отбирает и step8_decide)
+        if _is_junk(r):
+            continue
+        if k in human:
+            skipped_human += 1
+            continue
+        cats, why, age = [], [], None
+        hit = recs.get(k)
+        if not hit:
+            # «ещё не разобран»: файл из папки «разобрать…»; если выбрана конкретная папка – любой её файл с извлечённым текстом.
+            # Весь главный диск целиком: файлы в уже устроенных папках не трогаем (только замечания и повтор старого).
+            if UNSORTED.search(r.get("folder") or "") or k in unsorted_keys or (explicit and os.path.exists(p("text", (r.get("id") or "") + ".txt"))):
+                cats.append("new")
+                why.append("ещё не разобран")
+        else:
+            rec, src = hit
+            t = _ts(rec.get("ts"))
+            age = (now - t).days if t else None
+            rules_old = bool(cur) and rec.get("rules_ver") != cur
+            fresh = src in ("повтор", "план") and not rules_old  # уже перепроверен по нынешним правилам
+            pr = [] if fresh else problems(k, rec, review, verify, checks, second)
+            if pr:
+                cats.append("flagged")
+                why += pr
+            if cfg["redo_after_days"] and age is not None and age >= cfg["redo_after_days"]:
+                cats.append("old")
+                why.append("решению %d дн." % age)
+            if cfg["redo_on_new_rules"] and rules_old:
+                if "old" not in cats:
+                    cats.append("old")
+                why.append("принято по прежней редакции правил" if rec.get("rules_ver") else "принято по прежней редакции правил (давность неизвестна)")
+        if cats:
+            items[k] = {"key": k, "name": r.get("name", ""), "folder": r.get("folder", ""), "cats": cats, "reasons": why, "age": age,
+                        "modified": r.get("modified", "")}
+    rank = {"проблемные сначала": {"flagged": 0, "new": 1, "old": 2}, "новые сначала": {"new": 0, "flagged": 1, "old": 2},
+            "старые сначала": {"old": 0, "flagged": 1, "new": 2}}[cfg["priority"]]
+
+    def sk(it):
+        main = min(rank[c] for c in it["cats"])
+        it["main"] = next(c for c in it["cats"] if rank[c] == main)
+        mod = it["modified"] or ""
+        newest_first = cfg["priority"] != "старые сначала"
+        # внутри группы: проблемные – по числу причин; старые – давнее первым; новые – по дате файла
+        tie = (-len(it["reasons"]), mod) if it["main"] == "flagged" else (-(it["age"] if it["age"] is not None else 10 ** 6), mod) \
+            if it["main"] == "old" else (0, _inv(mod) if newest_first else mod)
+        return (main,) + tie + (it["key"],)
+    order = sorted(items.values(), key=sk)
+    cnt = {c: sum(1 for it in order if it["main"] == c) for c in ("new", "flagged", "old")}
+    return {"keys": [it["key"] for it in order], "items": order, "total": len(order), "new": cnt["new"], "flagged": cnt["flagged"],
+            "old": cnt["old"], "human_skipped": skipped_human, "rules_ver": cur, "folder": cfg["folder"] or main_root()}
+
+
+def _inv(s):
+    """Строка, сортирующаяся в обратном порядке (для «новые первыми»)."""
+    return tuple(-ord(c) for c in s)
+
+
+# ---------- скорость и оценка ----------
+def sec_per_file():
+    """(секунд на файл, откуда взято): прошлые запуски → журналы step8 → умолчание."""
+    h = [x for x in (_read_json(p("scheduled_pass_state.json"), {}).get("history") or []) if x.get("processed", 0) >= 5 and x.get("seconds", 0) > 0]
+    h = h[-5:]
+    if h:
+        return sum(x["seconds"] for x in h) / sum(x["processed"] for x in h), "по прошлым запускам"
+    logs = sorted((f for f in glob.glob(p("*.log")) if re.match(r"(scheduled_pass|decide|v2_pass)", os.path.basename(f))),
+                  key=os.path.getmtime, reverse=True)
+    for f in logs:
+        try:
+            m = re.findall(r"(\d+)/\d+\s+(\d+) с/файл", open(f, encoding="utf-8", errors="replace").read())
+        except OSError:
+            continue
+        if m:
+            return float(m[-1][1]), "по журналу " + os.path.basename(f)
+    return float(DEFAULT_SEC_PER_FILE), "примерно: данных о скорости пока нет"
+
+
+def estimate(q, budget_minutes):
+    spf, src = sec_per_file()
+    fits = max(0, int((budget_minutes * 60 - STARTUP_SEC) / spf)) if spf else 0
+    need = q["total"] * spf / 60
+    return {"sec_per_file": round(spf, 1), "speed_source": src, "fits": min(fits, q["total"]), "minutes_needed": round(need),
+            "runs_needed": (int(q["total"] / fits) + (q["total"] % fits > 0)) if fits else None}
+
+
+# ---------- занятость и процессы ----------
+def _alive(pid):
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid)
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return bool(ok) and code.value == 259
+
+
+def running_pid():
+    try:
+        pid = int(open(p("scheduled_pass.pid")).read().strip())
+    except (OSError, ValueError):
+        return 0
+    return pid if pid != os.getpid() and _alive(pid) else 0
+
+
+def foreign_gpu_process():
+    """Имя чужого процесса на видеокарте (другой разбор из консоли) или пустая строка. Не удалось узнать – пусто."""
+    if os.name != "nt":
+        return ""
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                              "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"],
+                             capture_output=True, timeout=25, creationflags=NOWIN).stdout.decode("utf-8", "replace").strip()
+        data = json.loads(out) if out else []
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    for x in [data] if isinstance(data, dict) else data:
+        cl = x.get("CommandLine") or ""
+        m = GPU_SCRIPTS.search(cl)
+        if m and x.get("ProcessId") != os.getpid() and "scheduled_pass" not in cl:
+            return m.group(0)
+    return ""
+
+
+def busy_reason():
+    """Причина, почему нельзя запускаться сейчас, или пустая строка (логика recheck_worker + чужие прогоны)."""
+    try:
+        import recheck_worker as RW
+        why = RW.pipeline_busy()
+        if why:
+            return why
+    except Exception as e:  # модуль не должен ронять расписание
+        log("busy: recheck_worker: %s" % e)
+    st = _read_json(p("recheck_status.json"), {})
+    try:
+        if st.get("state") == "разбирает" and _alive(int(open(p("recheck_worker.pid")).read().strip())):
+            return "идёт повторный разбор по кнопке «Разобрать заново»"
+    except (OSError, ValueError):
+        pass
+    f = foreign_gpu_process()
+    return ("модель занята другим разбором (%s)" % f) if f else ""
+
+
+def lower_priority():
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), BELOW_NORMAL)
+
+
+def unload_models():
+    """Выгрузить из Ollama все загруженные модели (как pipeline.unload_models; сначала по сети, потом командой ollama)."""
+    try:
+        import requests
+        from config import OLLAMA_URL
+        ms = [m["name"] for m in requests.get(OLLAMA_URL + "/api/ps", timeout=10).json().get("models", [])]
+        for m in ms:
+            requests.post(OLLAMA_URL + "/api/generate", json={"model": m, "keep_alive": 0}, timeout=60)
+        return len(ms)
+    except Exception as e:
+        log("выгрузка по сети не вышла (%s), пробую ollama stop" % e)
+    try:
+        out = subprocess.run(["ollama", "ps"], capture_output=True, text=True, timeout=30, creationflags=NOWIN).stdout.splitlines()[1:]
+        for l in out:
+            if l.strip():
+                subprocess.run(["ollama", "stop", l.split()[0]], timeout=60, creationflags=NOWIN)
+    except Exception as e:
+        log("не удалось выгрузить модели: %s" % e)
+    return 0
+
+
+# ---------- состояние ----------
+def read_state():
+    return _read_json(p("scheduled_pass_state.json"), {})
+
+
+def write_state(**kw):
+    st = read_state()
+    st.update(kw)
+    _write_json(p("scheduled_pass_state.json"), st)
+    return st
+
+
+def stop_flag():
+    return p("scheduled_pass.STOP")
+
+
+def request_stop():
+    open(stop_flag(), "w").write(now_iso())
+
+
+def snapshot():
+    st = read_state()
+    pid = running_pid()
+    st["running"] = bool(pid) or (st.get("note") == "запускается" and time.time() - (_ts(st.get("started")) or datetime.datetime.min).timestamp() < 90
+                                  if _ts(st.get("started")) else False)
+    st["stop_requested"] = os.path.exists(stop_flag())
+    return st
+
+
+# ---------- запуск ----------
+def _count_ok_since(offset):
+    n = 0
+    try:
+        with open(p(OUT_NAME + ".jsonl"), "rb") as f:
+            f.seek(offset)
+            for l in f.read().decode("utf-8", "replace").splitlines():
+                try:
+                    if "error" not in json.loads(l):
+                        n += 1
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return n
+
+
+def _out_size():
+    try:
+        return os.path.getsize(p(OUT_NAME + ".jsonl"))
+    except OSError:
+        return 0
+
+
+def run(minutes=None, manual=False, folder=None, dry_run=False, out=None):
+    """Один запуск. Возвращает словарь итога (он же пишется в scheduled_pass_state.json)."""
+    out = out or sys.stdout
+    cfg = load_schedule()
+    if folder:
+        cfg["folder"] = normalize_folder(folder)
+    budget = minutes if minutes else cfg["budget_minutes"]
+    if dry_run:
+        return dry_report(cfg, budget, out)
+    if not manual and not cfg["enabled"]:
+        return {"reason": "выключено", "note": "расписание выключено в настройках"}
+    pid = running_pid()
+    if pid:
+        return {"reason": "занято", "note": "плановая обработка уже идёт (процесс %d)" % pid}
+    why = busy_reason()
+    if why:
+        res = {"running": False, "reason": "занято", "note": why, "finished": now_iso(), "started": now_iso(), "manual": manual,
+               "processed": 0, "folder": cfg["folder"], "budget_minutes": budget}
+        write_state(**res)
+        log("занято: " + why)
+        return res
+    open(p("scheduled_pass.pid"), "w").write(str(os.getpid()))
+    t_start = time.time()
+    try:
+        return _run_locked(cfg, budget, manual, t_start)
+    finally:
+        for f in (p("scheduled_pass.pid"), stop_flag()):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
+def _run_locked(cfg, budget, manual, t_start):
+    try:
+        os.remove(stop_flag())
+    except OSError:
+        pass
+    lower_priority()
+    q = build_queue(cfg)
+    base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q["folder"],
+            "budget_minutes": budget, "queue_total": q["total"], "processed": 0, "queue_left": q["total"], "reason": "", "note": "",
+            "model": model_name(cfg)}
+    if not q["keys"]:
+        res = dict(base, running=False, reason="очередь пуста", note="в выбранной папке нечего обрабатывать", finished=now_iso(), seconds=0)
+        write_state(**res)
+        log("очередь пуста")
+        return res
+    write_state(**base)
+    deadline = t_start + budget * 60
+    fd, kf = tempfile.mkstemp(prefix="sched_", suffix=".txt", dir=DATA)
+    os.write(fd, "".join(k + "\n" for k in q["keys"]).encode("utf-8"))
+    os.close(fd)
+    unload_models()
+    env = {**os.environ, "FULL_TREE": "1", "NUM_CTX": "49152", "LLM_MODEL": base["model"], "PYTHONIOENCODING": "utf-8"}
+    cmd = [sys.executable, os.path.join(HERE, "step8_decide.py"), "--keys", kf, "--out", OUT_NAME, "--redo",
+           "--deadline", str(deadline), "--stop-file", stop_flag()]
+    off = _out_size()
+    log("старт: %d в очереди, бюджет %d мин, модель %s, папка %s" % (q["total"], budget, base["model"], q["folder"]))
+    reason, note, killed = "", "", False
+    try:
+        with open(p("scheduled_pass.log"), "a", encoding="utf-8") as lf:
+            proc = subprocess.Popen(cmd, cwd=HERE, env=env, stdout=lf, stderr=subprocess.STDOUT, creationflags=NOWIN | BELOW_NORMAL)
+            while proc.poll() is None:
+                time.sleep(5)
+                write_state(processed=_count_ok_since(off), queue_left=max(0, q["total"] - _count_ok_since(off)))
+                late = time.time() - deadline
+                if (late > GRACE_SEC) or (os.path.exists(stop_flag()) and time.time() - os.path.getmtime(stop_flag()) > GRACE_SEC):
+                    proc.terminate()  # последний файл завис: прерываем свой же процесс (запись по файлам целая)
+                    note, killed = "последний файл не завершился за %d мин, процесс прерван" % (GRACE_SEC // 60), True
+                    break
+            rc = proc.wait(timeout=60) if proc.poll() is None else proc.returncode
+    except Exception as e:
+        rc, note = -1, "%s: %s" % (type(e).__name__, e)
+    finally:
+        try:
+            os.remove(kf)
+        except OSError:
+            pass
+    done = _count_ok_since(off)
+    try:
+        with open(p("scheduled_pass.log"), "rb") as lf:
+            lf.seek(max(0, os.path.getsize(p("scheduled_pass.log")) - 4000))
+            tail = lf.read().decode("utf-8", "replace")
+    except OSError:
+        tail = ""
+    m = re.findall(r"остановка: (очередь пуста|\w+)", tail)
+    if os.path.exists(stop_flag()):
+        reason = "остановлено вручную"
+    elif killed:
+        reason = "время вышло"
+    elif rc not in (0, None):
+        reason, note = "ошибка", note or "step8_decide.py вернул код %s, подробности в scheduled_pass.log" % rc
+    elif m and m[-1] == "errors":
+        reason, note = "ошибка", "модель не отвечает (пять ошибок подряд): проверьте, что Ollama запущена"
+    elif time.time() >= deadline or (m and m[-1] == "deadline"):
+        reason = "время вышло"
+    else:
+        reason = "очередь пуста"
+    unload_models()
+    secs = int(time.time() - t_start)
+    left = build_queue(cfg)["total"]
+    hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done}]
+    res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=left,
+               sec_per_file=round(secs / done, 1) if done else None, history=hist)
+    write_state(**res)
+    log("итог: %s, обработано %d, осталось %d, %d с" % (reason, done, left, secs))
+    return res
+
+
+def start_background(minutes=None, folder=None):
+    """Запуск «сейчас» из программы: отдельный процесс без окна (pythonw). Возвращает {ok, …}; в песочнице ничего не запускает."""
+    cfg = load_schedule()
+    minutes = cfg["budget_minutes"] if minutes is None else minutes
+    if not LIMITS["budget_minutes"][0] <= minutes <= LIMITS["budget_minutes"][1]:
+        raise ValueError("минут работы: допустимо от %d до %d" % LIMITS["budget_minutes"])
+    if folder:
+        folder = normalize_folder(folder)
+    pid = running_pid()
+    if pid:
+        return {"ok": False, "error": "плановая обработка уже идёт"}
+    if os.environ.get("ARH_NO_WORKER") == "1":
+        return {"ok": True, "simulated": True, "note": "песочница: модель не запускается", "minutes": minutes}
+    why = busy_reason()
+    if why:
+        return {"ok": False, "error": "сейчас нельзя: " + why}
+    args = launch_args("run", "--manual", "--minutes", str(minutes), *(["--folder", folder] if folder else []))
+    subprocess.Popen(args, cwd=HERE, creationflags=NOWIN | DETACHED | BELOW_NORMAL, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, close_fds=True)
+    write_state(running=True, reason="", note="запускается", started=now_iso(), finished="", manual=True, budget_minutes=minutes)
+    return {"ok": True, "minutes": minutes}
+
+
+# ---------- отчёт «сухого» режима ----------
+def dry_report(cfg, budget, out=None):
+    out = out or sys.stdout
+    q = build_queue(cfg)
+    e = estimate(q, budget)
+    why = busy_reason()
+    w = lambda s="": print(s, file=out)
+    w("Плановая обработка: сухой режим, ничего не запускается")
+    w("Папка: %s  |  порядок: %s  |  модель: %s" % (q["folder"], cfg["priority"], model_name(cfg)))
+    w("Редакция правил: %s  |  повтор по давности: %s  |  повтор по новым правилам: %s" % (
+        q["rules_ver"] or "—", ("%d дн." % cfg["redo_after_days"]) if cfg["redo_after_days"] else "выкл", "да" if cfg["redo_on_new_rules"] else "нет"))
+    w("В очереди: %d файлов (ещё не разобрано %d, с замечаниями %d, к повтору %d); решено человеком и пропущено: %d" % (
+        q["total"], q["new"], q["flagged"], q["old"], q["human_skipped"]))
+    w("Скорость: %s с/файл (%s)" % (e["sec_per_file"], e["speed_source"]))
+    w("За %d мин успеет около %d файлов; на всю очередь нужно около %d мин%s" % (
+        budget, e["fits"], e["minutes_needed"], (", то есть %d запусков" % e["runs_needed"]) if e["runs_needed"] else ""))
+    w("Сейчас: " + ("занято – " + why if why else "свободно"))
+    for it in q["items"][:10]:
+        w("  · %s  [%s]  %s" % (it["name"], it["main"], "; ".join(it["reasons"])[:100]))
+    if cfg["every_days"] and cfg["enabled"]:
+        w("Задача Windows: " + schtasks_text(cfg))
+    return {"reason": "сухой режим", "queue_total": q["total"], "fits": e["fits"]}
+
+
+# ---------- планировщик Windows (schtasks) ----------
+def python_gui():
+    exe = sys.executable
+    w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    return w if os.path.exists(w) else exe
+
+
+def launch_args(*extra):
+    """Как запустить этот скрипт без окна: pythonw.exe -X utf8 scheduled_pass.py …; в собранной программе – Arhivarius.exe scheduled_pass.py …
+    (launcher.py выполняет скрипт из комплекта, как для меню проводника)."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "scheduled_pass.py", *extra]
+    return [python_gui(), "-X", "utf8", os.path.join(HERE, "scheduled_pass.py"), *extra]
+
+
+def task_command():
+    """Что запускает задача: «pythonw.exe» -X utf8 «scheduled_pass.py» run."""
+    return subprocess.list2cmdline(launch_args("run"))
+
+
+def schtasks_create_args(cfg):
+    """Аргументы schtasks /Create: ежедневно или раз в N дней в start_time, только когда пользователь вошёл (без /RU и пароля),
+    обычные права (/RL LIMITED), без администратора. Без расписания (every_days = 0) задача не создаётся."""
+    if not cfg.get("every_days"):
+        raise ValueError("расписание «только вручную» – задача Windows не нужна")
+    tr = task_command()
+    if len(tr) > 261:
+        raise ValueError("путь к программе слишком длинный для планировщика Windows (%d знаков из 261): перенесите программу в более короткую папку" % len(tr))
+    return ["schtasks", "/Create", "/TN", TASK_NAME, "/TR", tr, "/SC", "DAILY", "/MO", str(int(cfg["every_days"])),
+            "/ST", cfg["start_time"], "/RL", "LIMITED", "/F"]
+
+
+def schtasks_text(cfg):
+    try:
+        return subprocess.list2cmdline(schtasks_create_args(cfg))
+    except ValueError as e:
+        return "(" + str(e) + ")"
+
+
+def _decode(b):
+    for enc in ("utf-8", "oem", "cp866"):
+        try:
+            return b.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return b.decode("utf-8", "replace")
+
+
+def _schtasks(args, runner=None):
+    r = (runner or subprocess.run)(args, capture_output=True, timeout=60, creationflags=NOWIN)
+    return r.returncode, _decode(r.stdout or b"") + _decode(r.stderr or b"")
+
+
+def register(cfg=None, dry_run=False, runner=None):
+    """Создать/обновить задачу Windows. dry_run – только собрать и показать команду."""
+    cfg = cfg or load_schedule()
+    args = schtasks_create_args(cfg)
+    if dry_run:
+        return {"ok": True, "dry_run": True, "command": subprocess.list2cmdline(args)}
+    code, text = _schtasks(args, runner)
+    return {"ok": code == 0, "command": subprocess.list2cmdline(args), "note": text.strip()[:300]}
+
+
+def unregister(dry_run=False, runner=None):
+    args = ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"]
+    if dry_run:
+        return {"ok": True, "dry_run": True, "command": subprocess.list2cmdline(args)}
+    code, text = _schtasks(args, runner)
+    gone = code == 0 or "не удается найти" in text.lower() or "cannot find" in text.lower() or "does not exist" in text.lower()
+    return {"ok": gone, "command": subprocess.list2cmdline(args), "note": text.strip()[:300]}
+
+
+def task_info(runner=None):
+    code, text = _schtasks(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "LIST"], runner)
+    return {"registered": code == 0, "raw": text.strip()[:600] if code == 0 else ""}
+
+
+# ---------- командная строка ----------
+def main(argv=None):
+    a = list(sys.argv[1:] if argv is None else argv)
+    cmd = a.pop(0) if a and not a[0].startswith("-") else "run"
+    dry = "--dry-run" in a
+    arg = lambda n: a[a.index(n) + 1] if n in a and a.index(n) + 1 < len(a) else None
+    if cmd == "run":
+        mins = arg("--minutes")
+        res = run(int(mins) if mins else None, manual="--manual" in a, folder=arg("--folder"), dry_run=dry)
+        print(json.dumps({k: v for k, v in res.items() if k != "history"}, ensure_ascii=False))
+    elif cmd in ("register", "unregister"):
+        cfg = load_schedule()
+        res = register(cfg, dry_run=dry) if cmd == "register" else unregister(dry_run=dry)
+        print(json.dumps(res, ensure_ascii=False))
+    elif cmd == "status":
+        print(json.dumps(snapshot(), ensure_ascii=False, indent=1))
+    else:
+        sys.exit("команды: run, register, unregister, status (флаги --dry-run, --manual, --minutes N, --folder ПАПКА)")
+
+
+if __name__ == "__main__":
+    main()

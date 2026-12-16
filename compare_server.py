@@ -91,7 +91,7 @@ def jl_list(name):
 
 def source_files():
     names = ["decide_gemma.jsonl", "decide.jsonl", "decide_q.jsonl", "review.jsonl", "verify.jsonl", "mm_knn.jsonl",
-             "mm_imgcheck.jsonl", "checks.jsonl", "decide_recheck.jsonl", "decide_images.jsonl"]
+             "mm_imgcheck.jsonl", "checks.jsonl", "decide_recheck.jsonl", "decide_sched.jsonl", "decide_images.jsonl"]
     fs = [os.path.join(DATA, n) for n in names]
     fs += sorted(glob.glob(os.path.join(DATA, "haiku", "out_*.jsonl")))
     for d in ("sonnet_eval", "sonnet_eval2"):
@@ -255,6 +255,20 @@ def is_other(belongs):
     return bool(belongs) and belongs not in MO_NAMES and belongs != "неясно"
 
 
+def recheck_answers():
+    """Варианты «повтор»: ответы повторного разбора по кнопке (decide_recheck.jsonl) и плановой обработки (decide_sched.jsonl).
+    По ключу берётся более поздний (по ts; без ts – ответ по кнопке)."""
+    rc, sc = jl("decide_recheck.jsonl"), jl("decide_sched.jsonl")
+    if not sc:
+        return rc
+    out = dict(rc)
+    for k, v in sc.items():
+        o = out.get(k)
+        if not o or (v.get("ts") or "") >= (o.get("ts") or ""):
+            out[k] = v
+    return out
+
+
 # ---------- сборка строк ----------
 _items = {"sig": None, "data": None, "by_key": {}}
 
@@ -265,17 +279,18 @@ def build_items():
     g = jl("decide_gemma.jsonl") or jl("decide.jsonl")  # ответы gemma до слияния с qwen
     fin = jl("decide.jsonl")                             # итог, по которому работает step9_plan
     q, s, hk, cl = jl("decide_q.jsonl"), sonnet(), haiku(), cloud()
-    rv, vf, img, rc = jl("review.jsonl"), jl("verify.jsonl"), jl("mm_imgcheck.jsonl"), jl("decide_recheck.jsonl")
+    rv, vf, img, rc = jl("review.jsonl"), jl("verify.jsonl"), jl("mm_imgcheck.jsonl"), recheck_answers()
     checks = {}
     for c in jl_list("checks.jsonl"):
         checks.setdefault(c["key"], []).append(c)
     out = []
-    for k in dict.fromkeys(list(g) + list(fin)):
+    sched_new = {k: v for k, v in jl("decide_sched.jsonl").items() if k not in g and k not in fin and v.get("final")}  # файлы, впервые разобранные плановой обработкой
+    for k in dict.fromkeys(list(g) + list(fin) + list(sched_new)):
         if k not in idx:
             continue
         r = idx[k]
         d = g.get(k) or {}
-        F = fin.get(k) or d
+        F = fin.get(k) or d or sched_new.get(k) or {}
         it = {"key": k, "id": r["id"], "name": r["name"], "root": r["root"], "folder": r["folder"],
               "ext": os.path.splitext(r["name"])[1].lower(),
               "gemma": variant(d, r, bulk, k) if d and not d.get("second_opinion") and (d.get("final") or d.get("error")) else None,
@@ -851,7 +866,7 @@ def detail(k):
         return {}
     out = {"key": k, "name": r["name"], "folder": r["folder"], "size": r.get("size"), "modified": r.get("modified"), "models": []}
     for nm, src in (("gemma", jl("decide_gemma.jsonl") or jl("decide.jsonl")), ("итог (после слияния)", jl("decide.jsonl")),
-                    ("qwen", jl("decide_q.jsonl")), ("Haiku", haiku()), ("повтор", jl("decide_recheck.jsonl"))):
+                    ("qwen", jl("decide_q.jsonl")), ("Haiku", haiku()), ("повтор", recheck_answers())):
         d = src.get(k)
         if not d:
             continue

@@ -7,11 +7,15 @@
 Файл помечается auto=1 только если оба прохода согласны, все проверки пройдены и уверенность high.
 Выход: DATA/<out>.jsonl (по умолчанию decide.jsonl), возобновляемый.
   LLM_MODEL=qwen3.8:27b python step8_decide.py [--keys файл_с_ключами] [--out имя] [--limit N]
+Для плановой обработки (scheduled_pass.py): --deadline <unix-время> – после каждого файла проверять время и выйти (запись не обрывается);
+--stop-file <путь> – выйти после файла, если файл появился; --redo – разобрать заново и те ключи, что уже есть в --out
+(новая строка дописывается, читатели берут последнюю).
+Каждая новая запись несёт ts (время) и rules_ver (редакция правил, common.rules_version) – старые записи без них читаются как раньше.
 """
 import unicodedata, collections, csv, datetime, json, os, re, sys, time
 from config import OLLAMA_URL
 import requests
-from common import DATA, load_index
+from common import DATA, load_index, rules_version
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL = os.environ.get("LLM_MODEL", "qwen3.8:27b")
@@ -508,12 +512,22 @@ def main():
         keys = [l.strip() for l in open(args[args.index("--keys") + 1], encoding="utf-8") if l.strip()]
     else:
         keys = [k for k, p in props.items() if p["unsorted"] == "1" and p["root"].startswith("Основной архив")]
-    done = {j["key"] for j in map(json.loads, open(out, encoding="utf-8")) if "error" not in j} if os.path.exists(out) else set()  # ошибочные строки (таймаут и т. п.) разбираются заново
+    done = {j["key"] for j in map(json.loads, open(out, encoding="utf-8")) if "error" not in j} if os.path.exists(out) and "--redo" not in args else set()  # ошибочные строки (таймаут и т. п.) разбираются заново; --redo – заново всё
+    deadline = float(args[args.index("--deadline") + 1]) if "--deadline" in args else None
+    stop_file = args[args.index("--stop-file") + 1] if "--stop-file" in args else None
     # файлы, перенесённые на другие диски после knn (step0b), не разбираются
-    todo = [k for k in keys if k not in done and k in idx and idx[k]["root"].startswith("Основной архив")][:limit]
+    todo = list(dict.fromkeys(k for k in keys if k not in done and k in idx and idx[k]["root"].startswith("Основной архив")))[:limit]  # без повторов, порядок как в файле
     print(f"[{MODEL}] к решению {len(todo)}, уже {len(done)}", flush=True)
     t0 = time.time()
+    stopped, n_done, n_err = "", 0, 0
     for i, k in enumerate(todo, 1):
+        # плановая обработка: время вышло или попросили остановиться – выходим между файлами, запись не обрывается
+        if deadline and time.time() >= deadline:
+            stopped = "deadline"
+            break
+        if stop_file and os.path.exists(stop_file):
+            stopped = "stop"
+            break
         r = idx[k]
         tp = os.path.join(DATA, "text", r["id"] + ".txt")
         text = open(tp, encoding="utf-8").read()[:TEXT_CHARS] if os.path.exists(tp) else ""
@@ -534,10 +548,19 @@ def main():
                                   candidates(k, r, props)))
         except Exception as e:
             rec["error"] = f"{type(e).__name__}: {e}"[:300]
+        rec["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")  # когда принято решение
+        rec["rules_ver"] = rules_version()                # по какой редакции правил (хеш archivist_rules.md + rules_compact.md)
         with open(out, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        n_done += 1
+        n_err = n_err + 1 if "error" in rec else 0
         if i % 10 == 0:
             print(f"{i}/{len(todo)}  {(time.time() - t0) / i:.0f} с/файл", flush=True)
+        if (deadline or stop_file) and n_err >= 5:  # плановый прогон: Ollama не отвечает – не выжигаем очередь строками с ошибками
+            stopped = "errors"
+            break
+    if deadline or stop_file:
+        print(f"[итог] разобрано {n_done} из {len(todo)}, остановка: {stopped or 'очередь пуста'}", flush=True)
 
 
 if __name__ == "__main__":

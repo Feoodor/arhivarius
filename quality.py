@@ -38,6 +38,8 @@ BUYER = re.compile(r"(?:покупатель|плательщик|заказчи
 SELLER = re.compile(r"(?:поставщик|продавец|исполнитель|грузоотправитель)\s*[:\-–]?\s*([^\n]{0,80})", re.I)
 INTERNAL_TYPES = {"План", "Сценарий", "Список", "Смета", "Методический-материал", "Буклет", "Книга", "Шаблон", "Презентация",
                   "Статья", "Концепция", "Анкета", "Программа", "Новость", "Афиша", "Анонс"}
+# Личные документы человека (диплом, согласие на обработку данных) – метку Вх/Исх не ставим (указание владелец 13.12.2026)
+PERSONAL_TYPES = {"Диплом", "Согласие"}
 TEMPLE = re.compile(r"(?:приход\w*\s+)?(?:храм\w*|церкв\w*|собор\w*)\s+(?:в\s+честь\s+|во\s+имя\s+)?"
                     r"((?:святит\w+|свят\w+|преподобн\w+|великомучени\w+|апостол\w+|архангел\w+|пророк\w+|иконы|рождеств\w+|"
                     r"покрова|успени\w+|вознесени\w+|воскресени\w+|троиц\w+|преображени\w+|казанск\w+|петра|[А-ЯЁ][а-яё]+)"
@@ -136,6 +138,8 @@ def _text_direction(text, owner, doc_type, f):
     to_bishop = bool(TO_BISHOP.search(head))
     if own_sign and (to_bishop or ASK.search(text[:2000])) and not foreign:
         return "Исх", 2, "подпись владельца, документ адресован архиерею или содержит просьбу"
+    if doc_type in PERSONAL_TYPES:
+        return "", 1, "личный документ (тип %s) – без метки Вх/Исх" % doc_type
     if doc_type in INTERNAL_TYPES and not to_bishop and not to_owner:
         return "", 1, "внутренний документ (тип %s): шапка своя, адресата нет" % doc_type
     if own_head and not to_owner:
@@ -148,6 +152,9 @@ def _text_direction(text, owner, doc_type, f):
         return "Вх", 1, "шапка другой организации"
     if doc_type in OUT_TYPES and "прошения - рапорты" in f and not foreign:
         return "Исх", 1, "рапорт/прошение в папке «Прошения - Рапорты»"
+    if doc_type in OUT_TYPES and not foreign and not to_owner and (to_bishop or ASK.search(text[:2000])):
+        # 13.12: рапорт с одной датой, без номера и без узнаваемой подписи – по смыслу всё равно исходящий
+        return "Исх", 1, "рапорт/прошение без исходящего номера – по смыслу исходящий"
     if doc_type in INTERNAL_TYPES:
         return "", 1, "внутренний документ (тип %s)" % doc_type
     return None, 0, "направление по тексту не определено"
@@ -328,8 +335,8 @@ def check(name, folder, text="", pct=None, root="", variants=None, learned=None,
                     if mm and any(p.search(mm.group(1).replace("-", " ")) for p in pats):
                         n = base[:mm.start()] + ext
                         checks[-1]["fix"] = n
-        elif not want and have and strength >= 1 and typ in INTERNAL_TYPES:
-            add("direction", "warn", f"похоже на внутренний документ ({why}), метка «{have}» может быть лишней", cap=85, fix=set_mark(n, ""))
+        elif not want and have and strength >= 1 and (typ in INTERNAL_TYPES or typ in PERSONAL_TYPES):
+            add("direction", "warn", f"похоже на {'личный' if typ in PERSONAL_TYPES else 'внутренний'} документ ({why}), метка «{have}» может быть лишней", cap=85, fix=set_mark(n, ""))
         elif want == have and want:
             add("direction", "ok", f"{'исходящее' if want == 'Исх' else 'входящее'}: {why}")
     # 5. Отчёт из папки «Благочиния» – указан ли храм
