@@ -33,6 +33,8 @@ import ai_structure as AS
 assert os.path.normcase(common.DATA) == os.path.normcase(DATA_DIR), "тесты должны работать только на временных данных"
 
 MO = "Основной архив"
+# Изолированная тестовая конфигурация: имитируем один встроенный диск Google Диска.
+common.ROOTS = {"test-drive": MO}
 OK = []
 
 
