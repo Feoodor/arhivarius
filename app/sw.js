@@ -1,5 +1,5 @@
 /* Архивариус: оболочка приложения доступна без сети, данные – всегда свежие с ПК. */
-const SHELL = 'arh-shell-v2';
+const SHELL = 'arh-shell-v3';
 const FILES = ['/app', '/app/icon.svg', '/app/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

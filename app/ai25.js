@@ -16,6 +16,12 @@
 .s25-g{padding:10px 12px;margin-bottom:8px}
 .s25-g .f{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
 .s25-g .f label{font-size:12px;color:var(--mu);display:block;margin-bottom:2px}
+.s25-bar{height:7px;border-radius:4px;background:var(--ln);overflow:hidden;min-width:90px;flex:1}
+.s25-bar i{display:block;height:100%;background:var(--ok,#2e7d32)}
+.s25-stg{display:flex;gap:8px;align-items:center;font-size:12px;margin:2px 0}
+.s25-stg .n{width:130px;flex:none}.s25-stg .v{width:150px;flex:none;color:var(--mu);text-align:right;font-variant-numeric:tabular-nums}
+.s25-hint{font-size:13px;margin-top:4px}
+.s25-res{padding:8px 10px;margin-bottom:6px}
 .s25-fl{max-height:130px;overflow:auto;font-size:12px;color:var(--mu);margin-top:6px;word-break:break-all}
 `;document.head.appendChild(st)})();
 
@@ -32,7 +38,8 @@ function s25Load(){
     if(d.error){S.st25={storages:{},job:{},error:d.error}}else S.st25=d;
     s25Redraw();
     clearTimeout(S._s25T);
-    if(S.st25.job&&S.st25.job.running&&(S.view==='settings'||S.view==='review'))S._s25T=setTimeout(s25Load,3000)})}
+    const busy=Object.values(S.st25.storages||{}).some(x=>x&&(x.loading||x.stale));
+    if(((S.st25.job&&S.st25.job.running)||busy)&&(S.view==='settings'||S.view==='review'))S._s25T=setTimeout(s25Load,busy?1500:3000)})}
 function s25Redraw(){
   if(S.view==='settings'&&typeof aiStorRedraw==='function')aiStorRedraw();
   else if(S.view==='review'&&S.rvSrc){const ae=document.activeElement;if(ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)&&$('#view').contains(ae))return;softRender()}}
@@ -41,6 +48,7 @@ function s25Redraw(){
 function s25StRow(s){
   const x=s25St(s.id),job=s25Job();
   if(!x)return `<div class="s25-row faint">состояние разбора загружается…</div>`;
+  if(x.loading)return `<div class="s25-row faint">Хранилище большое (${fmtN(x.files||0)} файлов): считаю сводку в фоне, страница не зависает. Обновится само через несколько секунд…</div>`;
   if(x.error)return `<div class="s25-row"><span class="chip bad">${esc(x.error)}</span></div>`;
   const mine=job.running&&(job.ids||[]).includes(s.id);
   let h=`<div class="s25-row"><div class="faint" style="margin-bottom:2px"><b>Что делает программа:</b> ${esc(S25_LEVEL[x.level]||'')}${x.photo?' · режим «хранилище фото»':''}</div>`;
@@ -53,26 +61,44 @@ function s25StRow(s){
       if(!x.photo)h+=`<span class="chip ok">решено <b>${fmtN(x.decided||0)}</b></span><span class="chip ${x.waiting?'warn':''}">ждут вашего решения <b>${fmtN(x.waiting||0)}</b></span>`;
     }
     h+=`<span class="chip ${x.queue_total?'warn':'ok'}">в очереди работы <b>${fmtN(x.queue_total||0)}</b></span>`;
-    if(x.sensitive)h+=`<span class="chip" title="По имени файла или папки (пароли, ключи, карты, паспорта): содержимое не читается и в модель не уходит">секретных пропущено <b>${fmtN(x.sensitive)}</b></span>`;
+    if(x.sensitive)h+=`<span class="chip" title="По имени файла или папки (пароли, ключи, токены, карты): содержимое не читается и в модель не уходит">чувствительных пропущено <b>${fmtN(x.sensitive)}</b></span>`;
     h+=`</div>`;
-    if(x.queue_total){const q=x.queue||{};h+=`<div class="faint" style="font-size:12px">Ждёт: ${Object.keys(q).filter(k=>q[k]).map(k=>esc(S25_STAGE[k]||k)+' – '+fmtN(q[k])).join(', ')}.</div>`}
+    h+=s25Stages(x,mine,job);
     if(x.level==='ref')h+=`<div class="faint" style="font-size:12px">Эталон сам не разбирается и не переносится: его файлы только подсказывают модели, как устроены папки в других хранилищах.</div>`;
   }
   if(x.last&&x.last.last_run)h+=`<div class="faint" style="font-size:12px">Последний разбор: ${esc(s25Fmt(x.last.last_run))}${x.last.stop?' · '+esc(x.last.stop):''}${(x.last.errors||[]).length?' · <span style="color:var(--bad,#b00020)">ошибки: '+esc(x.last.errors.join('; ').slice(0,200))+'</span>':''}</div>`;
   if(x.indexed)h+=`<div class="faint" style="font-size:12px">Индекс обновлён ${esc(s25Fmt(x.indexed))}${x.last_index&&(x.last_index.new||x.last_index.changed||x.last_index.moved||x.last_index.removed)?` (новых ${x.last_index.new}, изменённых ${x.last_index.changed}, перенесённых ${x.last_index.moved}, исчезло ${x.last_index.removed})`:''}${x.truncated?' · показаны не все файлы (лимит)':''}</div>`;
-  if(mine)h+=`<div style="margin-top:4px"><span class="chip warn">идёт: ${esc(S25_STAGE[job.stage]||job.stage||'…')}${job.storage?' · '+esc(job.storage):''}</span></div>`;
+  if(mine)h+=`<div style="margin-top:4px"><span class="chip warn">идёт: ${esc(S25_STAGE[job.stage]||job.stage||'…')}${job.storage?' · '+esc(job.storage):''}${job.stage_total?' · '+fmtN(job.stage_done||0)+' из '+fmtN(job.stage_total):''}</span></div>`;
+  h+=s25Hints(x);
   h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">`;
   h+=job.running?(mine?`<button class="btn sm danger" data-a="s25Stop">Остановить</button>`:`<button class="btn sm" disabled title="сейчас идёт разбор другого хранилища">Проиндексировать сейчас</button>`)
     :`<button class="btn sm pri" data-a="s25Run" data-id="${esc(s.id)}">${ic('spark')}Проиндексировать сейчас</button>`;
   if(x.level==='full'&&(x.waiting||x.decided||x.photo))h+=`<button class="btn sm" data-a="s25Open" data-id="${esc(s.id)}">Открыть в «Разборе»${x.waiting?' ('+fmtN(x.waiting)+')':''}</button>`;
+  if(x.errors_total&&!job.running)h+=`<button class="btn sm" data-a="s25Retry" data-id="${esc(s.id)}" title="Снять отметки ошибок и попробовать эти файлы заново">Повторить ошибочные (${fmtN(x.errors_total)})</button>`;
+  h+=`<button class="btn sm ghost" data-a="s25Hist" data-id="${esc(s.id)}" title="Что переносилось в это хранилище и из него; откат">Переносы</button>`;
+  if(x.sensitive)h+=`<button class="btn sm" data-a="s25Sens" data-id="${esc(s.id)}">Чувствительные: ${fmtN(x.sensitive)}${x.sensitive_allowed?' (+'+fmtN(x.sensitive_allowed)+' разрешено)':''}</button>`;
   h+=`<label class="chk" style="margin:0 0 0 6px"><input type="checkbox" data-ai24st="${esc(s.id)}" data-f="photo" ${x.photo?'checked':''}> хранилище фото</label>`;
   h+=`</div>`;
   if(x.level!=='index')h+=`<div class="faint" style="font-size:12px;margin-top:4px">Работает локально (Ollama) и только пока свободна видеокарта; можно остановить, повторный запуск продолжит с того же места. Файлы не меняются: переносит только вы, кнопкой в «Разборе».</div>`;
   return h+`</div>`}
 
+/* ---------- 2.6.0: этапы с ходом и временем, ошибки, подсказки ---------- */
+function s25Stages(x,mine,job){
+  const st=x.stages||[];if(!st.length)return '';
+  const rows=st.filter(g=>g.total>0).map(g=>{
+    const pct=g.total?Math.round(100*g.done/g.total):100,run=mine&&job.stage===g.id;
+    return `<div class="s25-stg"><span class="n">${run?'▶ ':''}${esc(g.title)}</span><span class="s25-bar" title="${pct}%"><i style="width:${pct}%"></i></span><span class="v">${fmtN(g.done)} из ${fmtN(g.total)}${g.pending?' · ждёт '+fmtN(g.pending):' · готово'}</span></div>`}).join('');
+  let eta='';
+  if(x.queue_total)eta=`<div class="faint" style="font-size:12px;margin-top:2px">${x.eta_min?'Примерно ещё '+(x.eta_min<1?'меньше минуты':x.eta_min<90?Math.round(x.eta_min)+' мин':(x.eta_min/60).toFixed(1)+' ч'):'Оценка времени появится после первого запуска'}${x.eta_min&&!x.eta_known?' (грубо: скорость пока не измерена)':''}.</div>`;
+  const er=(x.errors||[]).map(e=>`<div style="font-size:12px;margin-top:3px"><span class="chip bad">${esc(e.stage)}${e.files?' · '+plural(e.count,'файл','файла','файлов'):''}</span> ${esc(e.why)}${(e.examples||[]).length?' <span class="faint">например: '+esc(e.examples.join(', ').slice(0,160))+'</span>':''}</div>`).join('');
+  return `<div style="margin:6px 0">${rows}${eta}${er}</div>`}
+function s25Hints(x){
+  const hs=(x.hints||[]).filter(Boolean);if(!hs.length||x.loading)return '';
+  return `<div style="margin-top:6px"><b style="font-size:12px">Что дальше</b>${hs.map(h=>`<div class="s25-hint">${h[0]==='ok'?'✅':h[0]==='bad'?'⛔':h[0]==='warn'?'⚠️':'•'} ${esc(h[1])}</div>`).join('')}</div>`}
+
 /* ---------- Плановая обработка: выбор хранилищ ---------- */
 function s25SchedStorages(f,d){
-  if((f.mode||'files')!=='storages')return '';
+  if(!aiParts(f).includes('storages'))return '';
   const it=((d.storages||{}).items||[]);
   const ids=f.storage_ids&&f.storage_ids.length?f.storage_ids:null;
   const chosen=ids||it.filter(x=>x.selected).map(x=>x.id);
@@ -107,17 +133,28 @@ function s25Review(){
   const R=S.rv25;
   const cnt=(R&&R.counts)||{};
   h+=`<div class="seg">${S25_STATES.map(([k,t])=>`<button class="${(S.rvSt||'ждёт')===k?'on':''}" data-a="s25State" data-v="${k}">${t}${k!=='все'?' <span class="faint">'+fmtN(cnt[k]||0)+'</span>':''}</button>`).join('')}</div>
-   <div class="search">${ic('search')}<input class="inp" id="s25Flt" placeholder="Найти по имени или папке" value="${esc(S.rvQ||'')}"></div></div>`;
+   <div class="search">${ic('search')}<input class="inp" id="s25Flt" placeholder="Найти по имени или папке" value="${esc(S.rvQ||'')}"></div><button class="btn sm" data-a="s25Search" title="Поиск по архиву и всем хранилищам">${ic('search')}Искать везде</button></div>`;
   if(x.level!=='full'){return h+`<div class="empty"><div class="e">📁</div><b>Для этого хранилища предложений нет</b><div>${x.level==='ref'?'Эталон не разбирается: его файлы служат образцом для других хранилищ.':'Роль «только учитывать» и «основной архив»: программа видит только имена, размеры и даты.'} Смените роль в «Настройки → Хранилища», чтобы включить разбор.</div></div>`}
   if(!R)return h+'<div class="skel" style="height:200px"></div>';
   if(R.error)return h+`<div class="card">${esc(R.error)}</div>`;
   const q=(S.rvQ||'').toLowerCase();
-  let list=R.proposals.filter(p=>!q||(p.name+' '+p.folder+' '+p.to_folder+' '+p.new_name).toLowerCase().includes(q));
+  const fl=S.rvFl||{},FQ=s25Quick();
+  const act=Object.keys(fl).filter(k=>fl[k]);
+  let list=R.proposals.filter(p=>(!q||(p.name+' '+p.folder+' '+p.to_folder+' '+p.new_name).toLowerCase().includes(q))&&act.every(k=>FQ[k].f(p)));
+  h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;align-items:center"><span class="faint" style="font-size:12px">Быстрые фильтры:</span>${Object.entries(FQ).map(([k,v])=>{const n=R.proposals.filter(v.f).length;return `<button class="btn sm ${fl[k]?'pri':''}" data-a="s25Fl" data-k="${k}" title="${esc(v.t)}" ${n||fl[k]?'':'disabled'}>${v.n} <span class="faint">${fmtN(n)}</span></button>`}).join('')}${act.length?'<button class="btn sm ghost" data-a="s25FlClr">Сбросить</button>':''}${act.length?`<span class="faint" style="font-size:12px">показано ${fmtN(list.length)} из ${fmtN(R.proposals.length)}</span>`:''}</div>`;
   const lim=S.rvLim||100,more=list.length>lim;list=list.slice(0,lim);
   if(!list.length)return h+`<div class="empty"><div class="e">✨</div><b>${R.total||q?'Ничего не нашлось':'Здесь пусто'}</b><div>${x.queue_total?'Часть файлов ещё не разобрана: нажмите «Проиндексировать сейчас» в «Настройки → Хранилища».':'Все файлы этого хранилища просмотрены.'}</div></div>`;
   h+=list.map(s25Row).join('');
   if(more)h+=`<button class="btn more" data-a="s25More">Показать ещё</button>`;
   return h}
+function s25Quick(){return {
+  sure:{n:'Уверенные ≥ 90%',t:'модель уверена: можно быстро просмотреть и принять',f:p=>(p.pct||0)>=90&&!(p.bad||[]).length},
+  low:{n:'Неуверенные < 70%',t:'проверьте внимательно',f:p=>(p.pct||0)<70},
+  newf:{n:'Новая папка',t:'предложена папка, которой ещё нет',f:p=>!!p.new_folder},
+  warn:{n:'С замечаниями',t:'модель или проверка нашли проблему',f:p=>(p.bad||[]).length||(p.checks||[]).some(c=>c.level&&c.level!=='ok'&&c.msg)},
+  uns:{n:'Из «разобрать»',t:'файл лежал в папке «разобрать…»',f:p=>!!p.unsorted},
+  ren:{n:'Меняется имя',t:'предложено новое имя файла',f:p=>p.new_name&&p.new_name!==p.name},
+  mv:{n:'Меняется папка',t:'файл переедет в другую папку',f:p=>p.to_folder!==p.folder}}}
 function s25Crumb(p){return p?esc(p).replace(/\//g,' › '):'<i>корень хранилища</i>'}
 function s25Row(p){
   const bad=(p.bad||[]).length,ch=(p.checks||[]).filter(c=>c.level&&c.level!=='ok'&&c.msg);
@@ -205,6 +242,21 @@ function ai25Acts(a){return {
      <label class="chk"><input type="checkbox" data-s25f="ok"> Подтверждаю перенос из хранилища на диск архива</label>`,'Перенести в архив',async v=>{
       if(!v.ok){toast('Нужно поставить галочку подтверждения','warn');return}
       const r=await s25Post('to_archive',{sid:S.rvSrc,key:p.key,dest:v.dest,new_name:v.name,confirm:true},'Файл перенесён на диск архива');if(r.ok)s25Reload()},true)},
+  s25Fl:()=>{S.rvFl=Object.assign({},S.rvFl||{});S.rvFl[a.dataset.k]=!S.rvFl[a.dataset.k];S.rvLim=100;softRender()},
+  s25FlClr:()=>{S.rvFl={};softRender()},
+  s25Retry:async()=>{const r=await s25Post('retry_errors',{sid:a.dataset.id});if(r.ok===false||r.error)return;
+    toast(r.reset||r.decide_retry?`Ошибочные файлы поставлены в очередь заново (${fmtN((r.reset||0)+(r.decide_retry||0))}); разбор запущен`:'Ошибок нет');S.st25=null;setTimeout(s25Load,800);setTimeout(s25Load,3000)},
+  s25Sens:async()=>{const sid=a.dataset.id;const d=await api('/api/app/storages25/sensitive?sid='+encodeURIComponent(sid));if(d.error){toast(d.error,'bad');return}s25SensDlg(sid,d)},
+  s25SensOk:async()=>{const r=await s25Post('sens_allow',{sid:a.dataset.sid,key:a.dataset.key||undefined,mask:a.dataset.mask||undefined},'Разрешено: файл будет разбираться при следующем запуске');if(r.ok===false||r.error)return;S.st25=null;s25Load();s25SensReopen(a.dataset.sid)},
+  s25SensNo:async()=>{const r=await s25Post('sens_deny',{sid:a.dataset.sid,key:a.dataset.key||undefined,mask:a.dataset.mask||undefined},'Снова пропускается как чувствительное');if(r.ok===false||r.error)return;S.st25=null;s25Load();s25SensReopen(a.dataset.sid)},
+  s25SensMask:()=>{const sid=a.dataset.sid;const m=($('#s25Mask')||{}).value||'';if(!m.trim()){toast('Введите маску, например *Паспортный стол*','warn');return}
+    api('/api/app/storages25/sens_allow',{sid,mask:m.trim()}).then(r=>{if(r.error||r.ok===false){toast(r.error||r.note||'Не получилось','bad');return}toast('Маска добавлена: разрешено файлов '+fmtN(r.allowed_now||0)+(r.note?' · '+r.note:''));S.st25=null;s25Load();s25SensReopen(sid)})},
+  s25Hist:async()=>{const sid=a.dataset.id;s25HistDlg(sid)},
+  s25HistUndo:async()=>{const r=await s25Post('undo',{sid:a.dataset.sid,key:a.dataset.key},'Файл возвращён на прежнее место');if(r.ok){S.st25=null;s25Load();s25HistDlg(a.dataset.sid)}},
+  s25Search:()=>s25SearchDlg(),
+  s25SearchGo:()=>s25SearchRun(),
+  s25ToStor:()=>s25FromArchDlg(a.dataset.key,a.dataset.name),
+  s25ToArch2:()=>s25ToArchDlg(a.dataset.sid,a.dataset.key,a.dataset.name),
   s25PhHint:async()=>{const r=await s25Post('photo/group',{sid:S.rvSrc,id:a.dataset.id,code:a.dataset.code});if(r.ok){S.ph25=null;ai25After()}},
   s25PhMode:()=>{S.phMode25=a.dataset.v;softRender()},
   s25PhPlan:async()=>{const r=await api('/api/app/storages25/photo/plan',{sid:S.rvSrc,mode:S.phMode25||'copy'});
@@ -238,3 +290,91 @@ document.addEventListener('change',async e=>{
 document.addEventListener('input',e=>{
   if(e.target.id==='s25Flt'){S.rvQ=e.target.value;S.rvLim=100;const y=$('#main').scrollTop,p=e.target.selectionStart;softRender();const i=$('#s25Flt');if(i){i.focus();try{i.setSelectionRange(p,p)}catch(_){}}$('#main').scrollTop=y}
 });
+
+
+/* ---------- 2.6.0: чувствительные файлы («Это не секрет, разбирать») ---------- */
+function s25SensReopen(sid){api('/api/app/storages25/sensitive?sid='+encodeURIComponent(sid)).then(d=>{if(!d.error&&$('#s25SensBox'))s25SensFill(sid,d)})}
+function s25SensDlg(sid,d){
+  openModal(`<div class="dlg" style="max-width:860px"><div class="dh"><b>Пропущено как чувствительное: ${esc(s25Name(sid))}</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db" id="s25SensBox"></div><div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
+  s25SensFill(sid,d)}
+function s25SensFill(sid,d){
+  const box=$('#s25SensBox');if(!box)return;
+  const fl=d.files||[];
+  let h=`<p class="muted" style="margin-top:0;font-size:13px">Эти файлы программа не читает и в модель не отдаёт: по имени они похожи на пароли, ключи, токены или данные карт. Если это не секрет (например, «Паспортный стол» в названии папки), нажмите «Это не секрет, разбирать» – выбор запомнится для файла или маски. Файлы с настоящими признаками ключей (.pem, .key, .env, .kdbx, id_rsa и т.п.) разрешить нельзя никогда.</p>`;
+  h+=`<div class="frow"><label>Разрешить по маске (например <code>*Договор*пароль*</code> или <code>Бланки/*</code>)</label><div style="display:flex;gap:6px"><input class="inp" id="s25Mask" placeholder="*часть имени*"><button class="btn" data-a="s25SensMask" data-sid="${esc(sid)}">Разрешить</button></div></div>`;
+  if(!fl.length)h+='<div class="empty" style="padding:12px">Сейчас ничего не пропущено.</div>';
+  else h+=`<div style="max-height:320px;overflow:auto">${fl.map(f=>`<div class="s25-res card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px"><div style="word-break:break-all">${esc(f.rel)}</div><div class="faint" style="font-size:12px">${f.hard?esc(f.why_text||f.why):esc(f.why)+(f.why_text&&f.why_text!==f.why?': '+esc(f.why_text):'')}</div></div>${f.can_allow?`<button class="btn sm" data-a="s25SensOk" data-sid="${esc(sid)}" data-key="${esc(f.key)}">Это не секрет, разбирать</button>`:'<span class="chip bad" title="По признакам это файл ключей или секретов: разрешить нельзя">нельзя разрешить</span>'}</div>`).join('')}${d.total>fl.length?'<div class="faint">Показаны первые '+fl.length+' из '+d.total+'.</div>':''}</div>`;
+  const al=d.allowed||[];const ms=d.masks||[];
+  if(al.length||ms.length)h+=`<div style="margin-top:10px"><b style="font-size:13px">Разрешено вами</b>${ms.map(m=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:4px"><span class="chip">маска</span><code>${esc(m.mask)}</code><button class="btn sm ghost" data-a="s25SensNo" data-sid="${esc(sid)}" data-mask="${esc(m.mask)}">Снова пропускать</button></div>`).join('')}${al.map(f=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:4px;flex-wrap:wrap"><span class="chip ok">разрешён</span><span style="word-break:break-all">${esc(f.rel)}</span><span class="faint">(было: ${esc(f.was)})</span><button class="btn sm ghost" data-a="s25SensNo" data-sid="${esc(sid)}" data-key="${esc(f.key)}">Снова пропускать</button></div>`).join('')}</div>`;
+  box.innerHTML=h}
+
+/* ---------- 2.6.0: поиск по архиву и хранилищам, перенос архив ↔ хранилище ---------- */
+function s25SearchDlg(){
+  const sts=Object.keys((S.st25||{}).storages||{});
+  openModal(`<div class="dlg" style="max-width:900px"><div class="dh"><b>Поиск по архиву и хранилищам</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input class="inp" id="s25Q" style="flex:1;min-width:220px" placeholder="имя, папка или слова из текста" value="${esc(S.s25q||'')}">
+   <select class="inp" id="s25Scope" style="width:auto"><option value="all">Везде</option><option value="archive">Только архив отдела</option>${sts.map(id=>`<option value="${esc(id)}">Хранилище: ${esc(s25Name(id))}</option>`).join('')}</select>
+   <label class="chk" style="margin:0"><input type="checkbox" id="s25Txt"> искать и по тексту</label><button class="btn pri" data-a="s25SearchGo">${ic('search')}Найти</button></div>
+   <div class="faint" style="font-size:12px;margin:4px 0">Ищется там, где есть индекс: имена и папки – во всех; текст – только у файлов, чей текст уже извлечён. Секретные файлы находятся только по имени.</div>
+   <div id="s25Res" style="max-height:420px;overflow:auto"></div></div><div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`);
+  const q=$('#s25Q');q.focus();q.onkeydown=e=>{if(e.key==='Enter')s25SearchRun()}}
+async function s25SearchRun(){
+  const q=($('#s25Q')||{}).value||'',box=$('#s25Res');if(!box)return;S.s25q=q;
+  box.innerHTML='<div class="faint" style="padding:10px">Ищу…</div>';
+  const d=await api('/api/app/storages25/search?q='+encodeURIComponent(q)+'&scope='+encodeURIComponent($('#s25Scope').value)+'&text='+($('#s25Txt').checked?1:0));
+  if(!$('#s25Res'))return;
+  if(d.error){box.innerHTML=`<div class="chip bad">${esc(d.error)}</div>`;return}
+  let h=`<div class="faint" style="font-size:12px;margin:4px 0">Найдено ${fmtN(d.items.length)}${d.items.length>=d.limit?' (показаны первые)':''} за ${d.seconds} с${d.text?'; по тексту просмотрено '+fmtN(d.text_scanned)+' из '+fmtN(d.text_total)+(d.partial?' – время поиска вышло, уточните запрос':''):''}.</div>`;
+  if(!d.items.length)h+='<div class="empty" style="padding:14px">Ничего не нашлось.</div>';
+  h+=d.items.map(x=>`<div class="card s25-res"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b style="word-break:break-all">${esc(x.name)}</b> <span class="chip ${x.src==='archive'?'':'ok'}">${esc(x.src==='archive'?'архив':'хранилище')}: ${esc(x.where)}</span> <span class="chip">${esc(x.match)}</span>${x.sensitive?' <span class="chip warn">чувствительный</span>':''}
+   <div class="faint" style="font-size:12px;word-break:break-all">${esc(x.folder||'')}${x.size?' · '+fmtN(Math.round(x.size/1024))+' КБ':''}</div>${x.snippet?`<div style="font-size:12px;margin-top:2px">${esc(x.snippet)}</div>`:''}</div>
+   ${x.src==='archive'?`<button class="btn sm" data-a="s25ToStor" data-key="${esc(x.key)}" data-name="${esc(x.name)}" title="Перенос с диска архива в хранилище: с подтверждением, записывается в журнал">В хранилище…</button>`:`<button class="btn sm" data-a="s25ToArch2" data-sid="${esc(x.sid)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" title="Перенос из хранилища на диск архива: с подтверждением">В архив…</button>`}</div></div>`).join('');
+  box.innerHTML=h}
+function s25ToArchDlg(sid,key,name){
+  s25Dlg('Перенос из хранилища на диск архива',`<p class="muted" style="margin-top:0">Файл «${esc(name)}» уйдёт из хранилища на Google Диск отдела. Это отдельное действие: оно записывается в журнал и откатывается (пока файл на месте), но на Диске его увидят все, у кого есть доступ.</p>
+   <div class="frow"><label>Папка в архиве (от корня Диска)</label><input class="inp" data-s25f="dest" placeholder="Основной архив/Документы/Договоры"></div>
+   <div class="frow"><label>Имя файла</label><input class="inp" data-s25f="name" value="${esc(name)}"></div>
+   <label class="chk"><input type="checkbox" data-s25f="ok"> Подтверждаю перенос из хранилища на диск архива</label>`,'Перенести в архив',async v=>{
+    if(!v.ok){toast('Нужно поставить галочку подтверждения','warn');return}
+    const r=await s25Post('to_archive',{sid,key,dest:v.dest,new_name:v.name,confirm:true},'Файл перенесён на диск архива');if(r.ok)s25Reload()},true)}
+async function s25FromArchDlg(key,name){
+  const sts=Object.entries((S.st25||{}).storages||{}).filter(([id,x])=>x&&x.level);
+  if(!sts.length){toast('Нет подключённых хранилищ: добавьте в «Настройки → Хранилища»','warn');return}
+  S._fa={key,name,sid:sts[0][0]};
+  const draw=async()=>{
+    const f=S._fa,x=s25St(f.sid)||{};
+    const pv=await api('/api/app/storages25/from_archive/preview',{sid:f.sid,src:f.key,dest:f.dest||'',new_name:f.new_name||'',photo:f.photo||undefined,photo_ask:false});
+    const box=$('#faBox');if(!box)return;
+    let h=`<div class="frow"><label>В какое хранилище</label><select class="inp" id="faSid">${sts.map(([id])=>`<option value="${esc(id)}" ${id===f.sid?'selected':''}>${esc(s25Name(id))}</option>`).join('')}</select></div>`;
+    if(x.photo){
+      const ph=f.photo||{date:pv.date_guess||'',code:'',title:''};f.photo=ph;
+      h+=`<div class="frow"><label>Хранилище фото: папка «ГГГГ-ММ-ДД_КОД_Название»</label><div style="display:flex;gap:6px;flex-wrap:wrap"><input class="inp" style="width:130px" id="faDate" placeholder="ГГГГ-ММ-ДД" value="${esc(ph.date)}"><input class="inp" style="width:110px" id="faCode" list="faCodes" placeholder="КОД" value="${esc(ph.code)}"><input class="inp" style="flex:1;min-width:160px" id="faTitle" placeholder="Название" value="${esc(ph.title)}"><datalist id="faCodes">${(pv.codes||[]).map(c=>`<option value="${esc(c.code||c)}">${esc(c.title||'')}</option>`).join('')}</datalist></div></div>`}
+    else h+=`<div class="frow"><label>Папка в хранилище (пусто – корень)</label><input class="inp" id="faDest" value="${esc(f.dest||'')}"></div>`;
+    h+=`<div class="frow"><label>Имя файла</label><input class="inp" id="faName" value="${esc(f.new_name||name)}"></div>`;
+    if(pv.error||pv.ok===false)h+=`<div class="chip bad">${esc(pv.error||pv.note||'нельзя')}</div>`;
+    else h+=`<div class="faint" style="font-size:13px;word-break:break-all">Откуда: ${esc(pv.from||'')}<br>Куда: <b>${esc(pv.to||'')}</b>${pv.renamed?' <span class="chip warn">имя занято – добавлено _2</span>':''}${pv.new_folder?' <span class="chip warn">создастся папка</span>':''}<br>Размер: ${fmtN(Math.round((pv.size||0)/1024))} КБ · свободно ${fmtN(Math.round((pv.free_bytes||0)/1048576))} МБ${pv.same_volume?' (тот же диск: переименование, место не нужно)':''} ${pv.space_ok===false?'<span class="chip bad">не хватает места</span>':''}</div>`;
+    h+=`<label class="chk"><input type="checkbox" id="faOk"> Подтверждаю перенос с диска архива в хранилище</label>`;
+    box.innerHTML=h;
+    $('#faSid').onchange=e=>{f.sid=e.target.value;f.photo=null;f.dest='';draw()};
+    const upd=()=>{if($('#faDest'))f.dest=$('#faDest').value;f.new_name=$('#faName').value===name?'':$('#faName').value;if($('#faDate'))f.photo={date:$('#faDate').value,code:$('#faCode').value,title:$('#faTitle').value}};
+    $$('#faBox input.inp').forEach(i=>{i.onchange=()=>{upd();draw()}});
+    f._pv=pv};
+  openModal(`<div class="dlg"><div class="dh"><b>Перенос с диска архива в хранилище</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db"><p class="muted" style="margin-top:0">Файл «${esc(name)}» уйдёт с Google Диска отдела в хранилище. Все, у кого есть доступ к Диску, перестанут видеть его там. Перенос записывается в журнал и откатывается («Настройки → Хранилища → Переносы»).</p><div id="faBox">Загружаю…</div></div>
+   <div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Отмена</button><button class="btn pri danger" id="faGo">Перенести в хранилище</button></div></div>`);
+  await draw();
+  $('#faGo').onclick=async()=>{const f=S._fa;
+    if(!$('#faOk').checked){toast('Нужно поставить галочку подтверждения','warn');return}
+    if(f._pv&&(f._pv.error||f._pv.ok===false)){toast(f._pv.error||f._pv.note||'Так перенести нельзя','bad');return}
+    const ph=f.photo&&$('#faDate')?{date:$('#faDate').value,code:$('#faCode').value,title:$('#faTitle').value}:undefined;
+    const r=await api('/api/app/storages25/from_archive',{sid:f.sid,src:f.key,dest:$('#faDest')?$('#faDest').value:'',new_name:$('#faName').value===name?'':$('#faName').value,photo:ph,confirm:true});
+    if(r.error||r.ok===false){toast(r.error||r.note||'Не получилось','bad');return}
+    closeModal();toast('Файл перенесён в хранилище: '+(r.to||'')+'. Откатить можно в «Настройки → Хранилища → Переносы»');S.st25=null;s25Load()}}
+
+const S25_DIR={to_archive:'в архив отдела',to_storage:'из архива в хранилище'};
+async function s25HistDlg(sid){
+  const d=await api('/api/app/storages25/history?sid='+encodeURIComponent(sid));
+  const hs=(d.history||[]);
+  const body=hs.length?hs.slice(0,60).map(x=>`<div class="s25-res card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><div style="word-break:break-all"><b>${esc(x.name)}</b> ${x.dir?`<span class="chip ${x.dir==='to_storage'?'ok':''}">${esc(S25_DIR[x.dir]||x.dir)}</span>`:''}</div><div class="faint" style="font-size:12px;word-break:break-all">${esc((x.ts||'').replace('T',' ').slice(0,16))} · ${esc(x.from||'')} → ${esc(x.to||'')}</div></div>${x.can_undo?`<button class="btn sm" data-a="s25HistUndo" data-sid="${esc(sid)}" data-key="${esc(x.key)}">${ic('undo')}Откатить</button>`:`<span class="faint">${x.op==='move'?'уже откачено':x.op}</span>`}</div>`).join(''):'<div class="empty" style="padding:14px">Переносов пока не было.</div>';
+  const m=$('#s25HistBox');
+  if(m){m.innerHTML=body;return}
+  openModal(`<div class="dlg" style="max-width:860px"><div class="dh"><b>Переносы: ${esc(s25Name(sid))}</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db" id="s25HistBox" style="max-height:480px;overflow:auto">${body}</div><div class="df"><span class="sp"></span><button class="btn" data-a="closeModal">Закрыть</button></div></div>`)}
