@@ -4,6 +4,10 @@
   to_archive(sid, key, dest, new_name, confirm=True)
                                             перенос из хранилища на диск архива (в папку под DATA-монтированием Диска) – отдельное
                                             явное действие, без confirm=True не выполняется;
+  from_archive(sid, src_key, dest, new_name, confirm=True, photo=None)
+                                            (2.6.0) обратный перенос: файл с диска архива – в хранилище (папка внутри хранилища; для хранилища
+                                            фото – папка ГГГГ-ММ-ДД_КОД_Название); тот же порядок: предпросмотр, подтверждение, проверка
+                                            места, имя занято → _2, журнал, откат кнопкой «Откатить»;
   undo(sid, key)                            вернуть файл туда, где он был (по журналу), если прежнее место свободно;
   reject(sid, key) / reset(sid, key)        отклонить предложение / вернуть его в «ждёт»;
   history(sid)                              журнал переносов этого хранилища (новые первыми).
@@ -117,6 +121,52 @@ def _stale(r):
     return "%d:%d" % (s.st_size, int(s.st_mtime)) != r["sig"]
 
 
+def _existing_parent(p):
+    p = os.path.abspath(p)
+    while p and not os.path.exists(p):
+        up = os.path.dirname(p)
+        if up == p:
+            break
+        p = up
+    return p
+
+
+def _space(dst, size, src):
+    """(хватает ли места, свободно байт или None, тот же ли том). На том же томе перенос – переименование и места не требует."""
+    par = _existing_parent(os.path.dirname(dst))
+    try:
+        same = os.stat(par).st_dev == os.stat(os.path.dirname(src)).st_dev
+    except OSError:
+        same = False
+    try:
+        free = shutil.disk_usage(par).free
+    except OSError:
+        return True, None, same
+    if same:
+        return True, free, True
+    return free >= size * 1.05 + 10 * 1048576, free, False
+
+
+_AC = {"sig": None, "rows": {}}
+
+
+def archive_rows():
+    """Строки архива (index.csv Диска) {ключ: строка}; индекс читается заново, только если файл изменился."""
+    import common
+    path = os.path.join(DATA, "index.csv")
+    try:
+        sig = (os.path.getmtime(path), os.path.getsize(path))
+    except OSError:
+        return {}
+    if _AC["sig"] != sig:
+        _AC.update(sig=sig, rows={r["key"]: r for r in common.load_index()})
+    return _AC["rows"]
+
+
+def archive_row(key):
+    return archive_rows().get(key)
+
+
 def preview(sid, key, to_folder, new_name=""):
     """Что произойдёт при переносе внутри хранилища (ничего не меняет)."""
     st, r = _ctx(sid, key)
@@ -176,8 +226,9 @@ def preview_archive(sid, key, dest, new_name=""):
         raise ValueError("в архиве нет раздела «%s»" % dest.split("/")[0])
     name = _name_ok(new_name or r["name"])
     final = _free_name(os.path.join(ddir, name))
+    ok, free, same = _space(final, r["size"], r["local"])
     return {"ok": True, "from": r["local"], "to": final, "dest": dest, "new_folder": not os.path.isdir(ddir), "renamed": os.path.basename(final) != name,
-            "cross": True, "size": r["size"]}
+            "cross": True, "dir": "to_archive", "size": r["size"], "space_ok": ok, "free_bytes": free, "same_volume": same}
 
 
 def to_archive(sid, key, dest, new_name="", confirm=False, reason=""):
@@ -191,12 +242,76 @@ def to_archive(sid, key, dest, new_name="", confirm=False, reason=""):
             raise ValueError("секретный файл (%s): программа его не переносит" % r["sens"])
         if len(pv["to"]) > MAXPATH:
             raise ValueError("путь длиннее %d знаков" % MAXPATH)
+        if not pv["space_ok"]:
+            raise ValueError("на диске архива не хватит места: нужно около %d МБ, свободно %d МБ" % (int(r["size"] / 1048576) + 1, int((pv["free_bytes"] or 0) / 1048576)))
         size = _move_file(r["local"], pv["to"])
         _journal({"ts": _now(), "key": key, "op": "move", "from": r["local"], "to": pv["to"], "size": size,
-                  "reason": reason or "из хранилища «%s» на диск архива" % st["name"], "st": sid, "rel_from": r["rel"], "rel_to": "", "cross": True, "dest": pv["dest"]})
+                  "reason": reason or "из хранилища «%s» на диск архива" % st["name"], "st": sid, "rel_from": r["rel"], "rel_to": "", "cross": True, "dir": "to_archive", "dest": pv["dest"]})
         SA.drop_row(sid, key)
         _decide(sid, key, "to_archive", rel_from=r["rel"], to=pv["to"])
         return {"ok": True, "to": pv["to"], "note": "файл перенесён на диск архива; в индексе хранилища его больше нет"}
+
+
+def _photo_folder(st, photo):
+    """Папка для хранилища фото: ГГГГ-ММ-ДД_КОД_Название (код программа не придумывает – его вводит человек)."""
+    import photo_store as PS
+    photo = photo or {}
+    if not (photo.get("date") or photo.get("code")):
+        raise ValueError("для хранилища фото укажите дату, код и название мероприятия: файл ляжет в папку ГГГГ-ММ-ДД_КОД_Название")
+    return PS.folder_name(photo.get("date"), photo.get("code"), photo.get("title"))
+
+
+def preview_from_archive(sid, src_key, dest="", new_name="", photo=None):
+    """Что произойдёт при переносе файла архива в хранилище (ничего не меняет)."""
+    st = SA.get_storage(sid)
+    if not st:
+        raise ValueError("хранилище не найдено")
+    if not os.path.isdir(st["path"]):
+        raise ValueError("папка хранилища недоступна (диск отключён?)")
+    if not MOUNT or not os.path.isdir(MOUNT):
+        raise ValueError("диск архива не подключён (папка Диска недоступна)")
+    r = archive_row(src_key)
+    if not r:
+        raise ValueError("файл не найден в индексе архива")
+    src = LX.where(r)
+    if not _inside(src, MOUNT):
+        raise ValueError("файл сейчас не на диске архива (он уже перенесён): " + src)
+    if not os.path.isfile(src):
+        raise ValueError("файл не найден на диске архива: " + src)
+    is_ph = storages.is_photo(st)
+    folder = _photo_folder(st, photo) if (is_ph and (photo or not dest)) else _rel_ok(SA._clean_rel(dest, st))
+    name = _name_ok(new_name or os.path.basename(src))
+    dst = os.path.join(st["path"], *(folder.split("/") if folder else []), name)
+    if not _inside(dst, st["path"]):
+        raise ValueError("путь вне хранилища")
+    final = _free_name(dst)
+    size = os.path.getsize(src)
+    ok, free, same = _space(final, size, src)
+    return {"ok": True, "from": src, "to": final, "key": src_key, "rel_to": os.path.relpath(final, st["path"]).replace(os.sep, "/"), "folder": folder,
+            "new_folder": not os.path.isdir(os.path.dirname(final)), "renamed": os.path.basename(final) != name, "size": size, "space_ok": ok,
+            "free_bytes": free, "same_volume": same, "photo": is_ph, "dir": "to_storage", "name": os.path.basename(final)}
+
+
+def from_archive(sid, src_key, dest="", new_name="", confirm=False, photo=None, reason=""):
+    """Диск архива → хранилище. Только с явным подтверждением (confirm=True): файл покидает архив отдела (Google Диск)."""
+    with _lock:
+        pv = preview_from_archive(sid, src_key, dest, new_name, photo)
+        if not confirm:
+            return dict(pv, ok=False, needs_confirm=True, note="перенос из архива в хранилище: нужно подтверждение")
+        st = SA.get_storage(sid)
+        if len(pv["to"]) > MAXPATH:
+            raise ValueError("путь длиннее %d знаков" % MAXPATH)
+        if not pv["space_ok"]:
+            raise ValueError("в хранилище не хватит места: нужно около %d МБ, свободно %d МБ" % (int(pv["size"] / 1048576) + 1, int((pv["free_bytes"] or 0) / 1048576)))
+        size = _move_file(pv["from"], pv["to"])
+        _journal({"ts": _now(), "key": src_key, "op": "move", "from": pv["from"], "to": pv["to"], "size": size,
+                  "reason": reason or "из архива в хранилище «%s»" % st["name"], "st": sid, "rel_from": "", "rel_to": pv["rel_to"], "cross": True, "dir": "to_storage"})
+        try:
+            SA.add_row(sid, pv["rel_to"])
+        except OSError:
+            pass  # индекс обновится при следующем обходе
+        _decide(sid, src_key, "from_archive", rel_to=pv["rel_to"], src=pv["from"])
+        return {"ok": True, "to": pv["to"], "rel_to": pv["rel_to"], "note": ("имя было занято – добавлен номер; " if pv["renamed"] else "") + "файл перенесён в хранилище; откатить можно в «Журнале переносов»"}
 
 
 def _entries(sid):
@@ -226,21 +341,30 @@ def undo(sid, key):
         if not j:
             raise ValueError("по этому файлу нет переноса, который можно откатить")
         src, dst = j["to"], j["from"]
+        direction = j.get("dir") or ("to_archive" if j.get("cross") else "")
         if not os.path.isfile(src):
             raise ValueError("файла нет на новом месте: " + src)
         if os.path.exists(dst):
             raise ValueError("на прежнем месте уже есть файл с таким именем: " + os.path.basename(dst))
-        if j.get("cross") and not _inside(dst, st["path"]):
+        if direction == "to_archive" and not _inside(dst, st["path"]):
             raise ValueError("прежнее место вне хранилища")
+        if direction == "to_storage" and not (MOUNT and _inside(dst, MOUNT)):
+            raise ValueError("прежнее место вне диска архива")
+        if direction == "to_storage":
+            ok, free, same = _space(dst, os.path.getsize(src), src)
+            if not ok:
+                raise ValueError("на диске архива не хватит места для возврата файла")
         size = _move_file(src, dst)
         _journal({"ts": _now(), "key": key, "op": "back", "from": src, "to": dst, "size": size, "reason": "откат переноса хранилища «%s»" % st["name"],
-                  "st": sid, "rel_from": j.get("rel_to", ""), "rel_to": j.get("rel_from", ""), "cross": bool(j.get("cross"))})
-        if j.get("cross"):  # файл вернулся в хранилище: добавить строку в индекс (ключ тот же – он от пути)
-            s = os.stat(dst)
+                  "st": sid, "rel_from": j.get("rel_to", ""), "rel_to": j.get("rel_from", ""), "cross": bool(j.get("cross")), "dir": direction})
+        if direction == "to_storage":  # файл ушёл из хранилища обратно в архив: убрать строку индекса
+            row = next((x for x in SA.read_index(sid) if x["rel"] == j.get("rel_to")), None)
+            if row:
+                SA.drop_row(sid, row["key"])
+        elif direction == "to_archive":  # файл вернулся в хранилище: добавить строку в индекс (ключ тот же – он от пути)
             rows = SA.read_index(sid)
             if not any(x["key"] == key for x in rows):
-                rows.append(SA._row(st, j["rel_from"], s.st_size, s.st_mtime))
-                SA._write_index(sid, rows, dict(SA.index_meta(sid), files=len(rows)))
+                SA.add_row(sid, j["rel_from"])
         else:
             s = os.stat(dst)
             SA.update_row(sid, key, rel=j["rel_from"], size=s.st_size, mtime=int(s.st_mtime), sig="%d:%d" % (s.st_size, int(s.st_mtime)))
@@ -262,7 +386,8 @@ def history(sid, limit=200):
     out = []
     for j in _entries(sid):
         out.append({"ts": j["ts"], "key": j["key"], "op": j["op"], "from": j["from"], "to": j["to"], "rel_from": j.get("rel_from", ""),
-                    "rel_to": j.get("rel_to", ""), "cross": bool(j.get("cross")), "reason": j.get("reason", ""), "name": os.path.basename(j["to"])})
+                    "rel_to": j.get("rel_to", ""), "cross": bool(j.get("cross")), "dir": j.get("dir") or ("to_archive" if j.get("cross") else ""),
+                    "reason": j.get("reason", ""), "name": os.path.basename(j["to"])})
     act = {}
     for j in out:
         act[j["key"]] = j["ts"] if j["op"] == "move" else None

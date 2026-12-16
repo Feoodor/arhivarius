@@ -591,9 +591,9 @@ def schedule_info(want_task=False):
     q = dict(_sched["q"])
     if time.time() - _sched.get("busy_t", 0) > 20:  # проверка занятости обращается к списку процессов – не чаще раза в 20 с
         _sched.update(busy_t=time.time(), busy="" if SANDBOX else SP.busy_reason())
-    out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "first": _sched.get("first", []),
+    out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"], cfg), "first": _sched.get("first", []),
            "model": SP.model_name(cfg), "mount": MOUNT, "limits": SP.LIMITS, "priorities": list(SP.PRIORITIES), "sandbox": SANDBOX,
-           "modes": SP.MODES,
+           "modes": SP.MODES, "parts": [{"id": x, "title": SP.PART_TITLES[x]} for x in SP.PARTS],
            "busy": _sched["busy"]}
     try:  # 2.5.0: хранилища в плановой обработке (какие и в каком порядке, что ждёт)
         import storage25_api
@@ -611,7 +611,7 @@ def schedule_estimate(j):
     cfg = SP.validate(j, SP.load_schedule())
     q = SP.build_queue(cfg)
     q = {k: v for k, v in q.items() if k not in ("keys", "items")}
-    return {"queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "settings": cfg}
+    return {"queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"], cfg), "settings": cfg}
 
 
 def schedule_save(j, remote=False):

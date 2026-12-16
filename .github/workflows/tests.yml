@@ -1,0 +1,27 @@
+name: tests
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Зависимости
+        run: pip install -r requirements.txt
+      - name: Проверка синтаксиса
+        run: python -m compileall -q .
+      - name: Тесты связей и архитектуры
+        run: python -X utf8 tests_group24.py
+      - name: Тесты фото и повторов
+        run: python -X utf8 tests_photos24.py
+      - name: Тесты плановой обработки
+        run: python -X utf8 tests_schedule.py
+      - name: Тесты хранилищ и поиска 2.6.0
+        run: python -X utf8 tests_storage25.py

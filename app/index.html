@@ -1235,14 +1235,19 @@ function schedRedraw(){const e=$('#schedCard');if(e)e.innerHTML=schedInner()}
 function schedAbs(){const d=S.sched||{},f=S.sf||{};return d.mount?(d.mount.replace(/[\\/]+$/,'')+'\\'+(f.folder||'').replace(/\//g,'\\')):''}
 function schedStateText(st){
   if(!st)return '';
-  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
+  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${(st.mode==='storages'||st.mode==='combo')?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}${st.current_part?' · сейчас: '+esc({files:'по файлам',links:'по связям',storages:'хранилища'}[st.current_part]||''):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
   if(!st.reason)return 'Запусков ещё не было.';
   const ok=['время вышло','очередь пуста','готово'].includes(st.reason),skipped=st.reason==='пропущено пользователем';
-  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
+  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${(st.mode==='storages'||st.mode==='combo')?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
 function schedEstHtml(){
   const d=S.sched,e=S.schedEst||d,q=e.queue,es=e.estimate,f=S.sf;
   if(S.schErr)return `<span class="chip bad">${esc(S.schErr)}</span>`;
   if(!q)return '';
+  const pp=aiParts(f);
+  if(es.parts&&es.parts.length>1||(es.parts&&pp.length>1)){
+    return `Запуск из частей: ${pp.map(k=>({files:'по файлам',links:'по связям',storages:'хранилища'}[k])).join(' + ')}. Всего времени ${fmtN(f.budget_minutes)} мин, делится так:
+     <table class="tbl" style="margin-top:6px;font-size:13px"><tr><th style="text-align:left">Часть</th><th>Время</th><th style="text-align:left">В очереди</th><th style="text-align:left">Успеет около</th></tr>${es.parts.map(x=>`<tr><td>${esc(x.title)}</td><td style="text-align:center">${fmtN(x.minutes)} мин</td><td>${x.queue==null?'<span class="faint">без модели</span>':fmtN(x.queue)+' '+esc(x.unit)}</td><td>${x.fits==null?'<span class="faint">—</span>':'<b>'+fmtN(x.fits)+'</b>'}</td></tr>`).join('')}</table>
+     <div class="faint" style="font-size:12px;margin-top:4px">«По связям» – не больше четверти времени; остальное делится поровну между «по файлам» и «хранилища», а если одной части для всей очереди нужно меньше, остаток достаётся другой. Что часть не использовала, достаётся следующим. Лимит времени и «Пропустить сегодня» действуют на весь запуск.</div>`}
   if(f.mode==='storages')return `В очереди хранилищ <b>${plural(q.total,'единица работы','единицы работы','единиц работы')}</b> (текст, картинки, эмбеддинги, решения моделью). Скорость считается грубо: ≈ ${fmtN(es.sec_per_file)} с на единицу (${esc(es.speed_source)}); за ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`, на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.`;
   return `В очереди <b>${plural(q.total,'файл','файла','файлов')}</b>${q.total?` (ещё не разобрано ${fmtN(q.new)}, с замечаниями ${fmtN(q.flagged)}, к повтору ${fmtN(q.old)})`:''}. За ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`; на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.
    <div class="faint" style="font-size:12px;margin-top:2px">Скорость ≈ ${fmtN(es.sec_per_file)} с на файл (${esc(es.speed_source)}). Решённое вами пропускается${q.human_skipped?' ('+fmtN(q.human_skipped)+')':''}, прежние ответы не стираются: новый ответ появится в таблице как вариант «Повторный разбор».</div>`}
@@ -1267,11 +1272,11 @@ function schedInner(){
      <select class="inp" style="max-width:300px" data-sch="model" title="Модель">${[['','Как в программе: '+esc(d.model)],['gemma4:26b-a4b','Gemma – быстрее'],['qwen3.8:27b','Qwen – внимательнее, примерно в 4 раза медленнее']].map(o=>`<option value="${o[0]}" ${(f.model||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div></div>
    ${ai24SchedExtra(f,d,st,run)}
    <div class="suggest" style="margin-top:12px;display:block"><div id="schEst">${schedEstHtml()}</div></div>
-   ${d.busy&&!run&&(f.mode||'files')!=='links'?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
+   ${d.busy&&!run&&aiParts(f).join()!=='links'?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
    <div style="margin-top:10px;font-size:13px">${schedStateText(Object.assign({},st,{stop_requested:st.stop_requested}))}${ai24SchedLinks(st)}</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button class="btn pri" data-a="schSave">${ic('check')}${+f.every_days?'Сохранить и включить расписание':'Сохранить (только вручную)'}</button>
-    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox&&(f.mode||'files')!=='links'?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
+    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox&&aiParts(f).join()!=='links'?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
     ${s0.enabled?`<button class="btn ghost" data-a="schOff">Выключить расписание</button>`:''}</div>
    ${d.sandbox?'<div class="faint" style="font-size:12px;margin-top:6px">Песочница: модель и планировщик Windows не запускаются, команда только собирается.</div>':''}
   </div></div>`}
@@ -1282,6 +1287,9 @@ const schedEstimate=debounce(()=>{
     const e=$('#schEst');if(e)e.innerHTML=schedEstHtml()})},400);
 function schedEdit(el){
   const k=el.dataset.sch,f=S.sf;if(!f)return;
+  if(k==='part'){const set=new Set(aiParts(f));el.checked?set.add(el.dataset.part):set.delete(el.dataset.part);
+    if(!set.size){set.add(el.dataset.part);el.checked=true;toast('Нужна хотя бы одна часть','warn')}
+    f.parts=AI_PART_ORDER.filter(x=>set.has(x));f.mode=f.parts.length===1?f.parts[0]:(f.parts.join()==='links,files'?'both':'combo');S._sfDirty=true;schedRedraw();schedEstimate();return}
   if(k==='redo_chk'){f.redo_after_days=el.checked?(f.redo_after_days||28):0;S._sfDirty=true;schedRedraw();schedEstimate();return}
   if(k==='redo_weeks'){f.redo_after_days=Math.max(1,parseInt(el.value)||1)*7}
   else if(k==='redo_on_new_rules'){f.redo_on_new_rules=el.checked}
