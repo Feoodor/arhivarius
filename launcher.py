@@ -33,8 +33,12 @@ def setup_env():
         os.environ["ARH_DATA_DIR"] = os.path.join(LOCAL, "data")
     os.makedirs(os.environ.get("ARH_DATA_DIR", config.DATA), exist_ok=True)
     if not os.path.isdir(config.MOUNT) and not os.environ.get("ARH_MOUNT"):
-        os.environ["ARH_MOUNT"] = os.path.join(os.path.expanduser("~"), "Documents", "Архив")
-        os.makedirs(os.environ["ARH_MOUNT"], exist_ok=True)
+        # Google Диск подключается не сразу после входа в систему: ждём до минуты. Раньше программа в этот момент
+        # молча писала загрузки в локальную папку «Документы\Архив», и файлы «пропадали» из архива.
+        for _ in range(60):
+            if os.path.isdir(config.MOUNT):
+                break
+            time.sleep(1)
     os.environ.setdefault("ARH_PORT", "8766")
     import importlib
     importlib.reload(config)  # пути могли измениться выше

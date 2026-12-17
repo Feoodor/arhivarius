@@ -365,6 +365,8 @@ def inbox_root():
 
 
 def upload(name, batch, body):
+    if not os.path.isdir(MOUNT):  # диск не подключён: не создаём папки где попало, а говорим прямо
+        raise ValueError("Google Диск не подключён – папка «%s» не найдена. Включите диск и повторите." % MOUNT)
     name = unicodedata.normalize("NFC", os.path.basename(name or "файл")).strip()
     name = BAD.sub("_", name)[:180] or "файл"
     batch = re.sub(r"[^\w\-]", "_", batch or time.strftime("%Y-%m-%d_%H%M"))[:40]
@@ -1354,7 +1356,10 @@ def post(p, h):
     n = int(h.headers.get("Content-Length", 0))
     if r == "upload":
         q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(h.path).query).items()}
-        h._json(upload(q.get("name"), q.get("batch"), h.rfile.read(n)))
+        try:
+            h._json(upload(q.get("name"), q.get("batch"), h.rfile.read(n)))
+        except (ValueError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
         return True
     j = json.loads(h.rfile.read(n) or b"{}")
     if ai24_api.post(r, j, h):  # 2.4.0: связи, хранилища, структура ИИ, пропуск дня, встроить уроки
