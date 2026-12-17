@@ -99,6 +99,9 @@ def get(r, a, h):
         h._json(groups_info())
     elif r == "storages":
         h._json(storages_info())
+    elif r == "storages/projects":
+        import storages as ST
+        h._json({"projects": ST.projects()})
     elif r == "structure/proposals":
         import structure_proposals as SPR
         dec = []
@@ -166,7 +169,9 @@ def post(r, j, h):
                 h._json({"ok": False, "error": "хранилища подключаются только на компьютере с программой"})
                 return True
             import storages as ST
-            if r == "storages/add":
+            if r == "storages/projects/save":
+                h._json({"ok": True, "projects": ST.save_projects(j.get("projects"))})
+            elif r == "storages/add":
                 new = ST.add(j)
                 storage_scan_bg(new["id"])
                 h._json({"ok": True, "storage": new})

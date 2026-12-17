@@ -103,9 +103,12 @@ def _make_group(gid, g, manual_meta=None):
     else:
         win, wv, total, wl = "", 0, 0, {}
     members, dissent = [], []
+    belongs = collections.Counter()
     for t, it, src, cam in g:
         cur = it.get("final") or it.get("gemma") or {}
         v = _raw(cur)
+        if cur.get("belongs") and cur.get("belongs") != "неясно":
+            belongs[cur["belongs"]] += 1
         ek = _event_key(v)
         agree = ek == win or bool(place)  # место выбрано человеком – согласны все
         fixed = not agree and _event_key(cur) == win  # photo_days уже переложил в папку большинства
@@ -127,6 +130,7 @@ def _make_group(gid, g, manual_meta=None):
             "share": round(share * 100) if not place else 100, "mixed": share < 0.6 and not place, "dissent": dissent, "members": members,
             "manual": manual, "merged": bool((manual_meta or {}).get("merged")), "place": place, "code": (manual_meta or {}).get("code") or "",
             "title": (manual_meta or {}).get("title") or "", "date": (manual_meta or {}).get("date") or "",
+            "project": (manual_meta or {}).get("project") or "", "belongs_suggested": belongs.most_common(1)[0][0] if belongs else "",
             "date_auto": start.strftime("%Y-%m-%d") if start else "", "model_folder": wf}
 
 

@@ -15,6 +15,8 @@ from config import OLLAMA_URL
 SETTINGS = os.path.join(DATA, "app_settings.json")
 SECRETS = os.path.join(DATA, "secrets")
 PROVIDERS = {
+    "custom": {"title": "Свой адрес (OpenAI-совместимый, в сети или в интернете)", "base": None,
+               "keys_url": "", "credits_url": "", "model": "", "vision": ""},
     "openrouter": {"title": "OpenRouter", "base": "https://openrouter.ai/api/v1",
                    "keys_url": "https://openrouter.ai/settings/keys", "credits_url": "https://openrouter.ai/settings/credits",
                    "model": "deepseek/deepseek-v4.1-flash", "vision": "deepseek/deepseek-v4.1-flash"},
@@ -89,10 +91,22 @@ def _key(p):
 
 
 def _headers(p):
+    if p == "custom" and not has_key(p):
+        return {"Content-Type": "application/json"}
     h = {"Authorization": "Bearer " + _key(p), "Content-Type": "application/json"}
     if p == "openrouter":
         h.update({"X-Title": "Arhivarius"})
     return h
+
+
+def base_of(p):
+    """Адрес облачного ИИ: для «свой адрес» – из настроек (ai_custom_base), иначе встроенный адрес провайдера."""
+    if p == "custom":
+        b = str(_settings().get("ai_custom_base") or "").strip().rstrip("/")
+        if not re.match(r"^https?://[^\s]+$", b):
+            raise RuntimeError("укажите адрес своего ИИ в настройках: например http://192.168.1.20:1234/v1")
+        return b
+    return PROVIDERS[p]["base"]
 
 
 def model_for(kind="text"):
@@ -100,6 +114,70 @@ def model_for(kind="text"):
     if p == "ollama":
         return None
     return (s.get("ai_vision_model") if kind == "image" else s.get("ai_model")) or PROVIDERS[p]["vision" if kind == "image" else "model"]
+
+
+class _ChatReply:
+    """Ответ в формате Ollama (/api/chat): .json() → {"message": {"content": …}}, .raise_for_status()."""
+
+    def __init__(self, r):
+        self._r = r
+        self.status_code = r.status_code
+        self.text = r.text
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"ИИ ответил с ошибкой {self.status_code}: {self.text[:200]}")
+
+    def json(self):
+        d = self._r.json()
+        return {"message": {"content": d["choices"][0]["message"]["content"]}}
+
+
+def post_chat(payload=None, timeout=600, json=None):
+    """Тот же запрос, что к Ollama (/api/chat), для выбранного ИИ: на компьютере – Ollama, в облаке – по ключу.
+    В облаке payload переводится в формат OpenAI: options → temperature/max_tokens, format → схема ответа,
+    images → части сообщения с картинкой. Ответ возвращается в формате Ollama, чтобы вызывающий код не менялся."""
+    payload = json if json is not None else payload
+    p = provider()
+    if p not in PROVIDERS:
+        return requests.post(OLLAMA_URL + "/api/chat", timeout=timeout, json=payload)
+    opts = payload.get("options") or {}
+    msgs, has_img = [], False
+    for m in payload.get("messages", []):
+        imgs = m.get("images") or []
+        if imgs:
+            has_img = True
+            content = [{"type": "text", "text": m.get("content", "")}] + \
+                      [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + i}} for i in imgs]
+        else:
+            content = m.get("content", "")
+        msgs.append({"role": m.get("role", "user"), "content": content})
+    schema = payload.get("format")
+    body = {"model": model_for("image" if has_img else "text") or payload.get("model"),
+            "temperature": opts.get("temperature", 0.2), "max_tokens": opts.get("num_predict", 1500), "messages": msgs}
+    if isinstance(schema, dict) and schema:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": False, "schema": schema}}
+    else:
+        body["response_format"] = {"type": "json_object"}
+    last = None
+    for attempt in range(4):
+        try:
+            r = requests.post(base_of(p) + "/chat/completions", headers=_headers(p), json=body, timeout=timeout)
+        except requests.RequestException as e:
+            last = e
+            time.sleep(3 * (attempt + 1))
+            continue
+        if r.status_code in (429, 500, 502, 503, 504):
+            last = RuntimeError(f"{PROVIDERS[p]['title']}: {r.status_code} {r.text[:200]}")
+            time.sleep(int(r.headers.get("retry-after") or 0) or 10 * (attempt + 1))
+            continue
+        if r.status_code == 400 and body.get("response_format", {}).get("type") == "json_schema" and attempt == 0:
+            body["response_format"] = {"type": "json_object"}
+            continue
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"{PROVIDERS[p]['title']} не принял ключ API ({r.status_code}). Проверьте ключ в «Настроить ИИ».")
+        return _ChatReply(r)
+    raise last or RuntimeError(f"{PROVIDERS[p]['title']}: нет ответа")
 
 
 def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=0.2, max_tokens=1500, timeout=300):
@@ -118,7 +196,7 @@ def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=
     last = None
     for attempt in range(4):
         try:
-            r = requests.post(PROVIDERS[p]["base"] + "/chat/completions", headers=_headers(p), json=body, timeout=timeout)
+            r = requests.post(base_of(p) + "/chat/completions", headers=_headers(p), json=body, timeout=timeout)
         except requests.RequestException as e:
             last = e
             time.sleep(3 * (attempt + 1))
@@ -160,7 +238,7 @@ def test(p, model=None):
     old = s.get("ai_provider")
     t = time.time()
     try:
-        r = requests.post(PROVIDERS[p]["base"] + "/chat/completions", headers=_headers(p), timeout=60, json={
+        r = requests.post(base_of(p) + "/chat/completions", headers=_headers(p), timeout=60, json={
             "model": model or s.get("ai_model") or PROVIDERS[p]["model"], "max_tokens": 20,
             "messages": [{"role": "user", "content": "Ответь одним словом: работает?"}]})
     except requests.RequestException as e:
@@ -177,7 +255,7 @@ def models(p):
     """Модели провайдера (живой список) с ценой за миллион токенов, рекомендуемые – первыми."""
     out = []
     if p == "openrouter":
-        d = requests.get(PROVIDERS[p]["base"] + "/models", timeout=30).json().get("data", [])
+        d = requests.get(base_of(p) + "/models", timeout=30).json().get("data", [])
         for m in d:
             pr = m.get("pricing") or {}
             try:
@@ -191,7 +269,7 @@ def models(p):
                         "image": "image" in ins, "schema": "structured_outputs" in (m.get("supported_parameters") or [])})
         out = [m for m in out if m["schema"]]
     elif p == "gemini":
-        d = requests.get(PROVIDERS[p]["base"] + "/models", headers=_headers(p), timeout=30).json().get("data", [])
+        d = requests.get(base_of(p) + "/models", headers=_headers(p), timeout=30).json().get("data", [])
         for m in d:
             mid = m["id"].split("/")[-1]
             if "gemini" in mid and not re.search(r"embed|tts|audio|live|image|veo|imagen", mid):

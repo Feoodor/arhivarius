@@ -13,6 +13,7 @@
 Каждая новая запись несёт ts (время) и rules_ver (редакция правил, common.rules_version) – старые записи без них читаются как раньше.
 """
 import unicodedata, collections, csv, datetime, json, os, re, sys, time
+import ai_provider as AP
 from config import OLLAMA_URL
 import requests
 from common import DATA, load_index, rules_version
@@ -379,7 +380,7 @@ def call(system, user):
     if AP.provider() != "ollama":  # облачный ИИ по ключу API («Настройки → Настроить ИИ»)
         return AP.chat_json("Ты архивариус. Следуй правилам полностью.\n\n" + system, user, SCHEMA)
     for attempt in range(3):  # изредка ответ обрывается (зацикленное рассуждение) – повтор с небольшой температурой
-        r = requests.post(OLLAMA_URL + "/api/chat", timeout=900, json={  # 15 минут: зависший запрос не должен держать разбор час
+        r = AP.post_chat(timeout=900, json={  # 15 минут: зависший запрос не должен держать разбор час
             "model": MODEL, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "60m",
             "options": {"temperature": 0.2 * attempt, "num_predict": 1500, "repeat_penalty": 1.1, "num_ctx": NUM_CTX},
             "messages": [{"role": "system", "content": "Ты архивариус. Следуй правилам полностью.\n\n" + system},

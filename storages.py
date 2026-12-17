@@ -120,15 +120,109 @@ def builtin():
     return out
 
 
+PROJECTS_DEFAULT = [
+    {"id": "mo", "name": "Основной архив"}, {"id": "theosis", "name": "Теосис"}, {"id": "blagorez", "name": "Проект"},
+    {"id": "agapa", "name": "Агапа"}, {"id": "parish1", "name": "Приход 1"}, {"id": "parish2", "name": "Приход 2"},
+    {"id": "family", "name": "Семья"}, {"id": "personal", "name": "Личное"}, {"id": "invest", "name": "Инвестиции"},
+]
+
+
+def projects():
+    """Список проектов (редактируется в настройках). Хранилище может не относиться ни к одному проекту (пустое поле).
+    photo_dir – папка фото проекта (например Google Photos для основного архива); пусто – фото проекта не раскладываются."""
+    raw = _read_settings().get("projects")
+    if not isinstance(raw, list):
+        return [dict(p) for p in PROJECTS_DEFAULT]
+    out = []
+    for p in raw:
+        if isinstance(p, dict) and str(p.get("id") or "").strip() and str(p.get("name") or "").strip():
+            out.append({"id": str(p["id"]).strip(), "name": str(p["name"]).strip(), "photo_dir": str(p.get("photo_dir") or "").strip()})
+    return out
+
+
+def validate_projects(lst):
+    """Проверка списка проектов: уникальные короткие id, непустые названия до 60 знаков, папка фото – полный путь или пусто."""
+    if not isinstance(lst, list):
+        raise ValueError("проекты: список")
+    seen_id, seen_name, out = set(), set(), []
+    for p in lst:
+        pid = str((p or {}).get("id") or "").strip()
+        name = str((p or {}).get("name") or "").strip()
+        pdir = str((p or {}).get("photo_dir") or "").strip().strip('"')
+        if not pid or not re.fullmatch(r"[a-z0-9_-]{1,30}", pid):
+            raise ValueError("код проекта: латиница, цифры, «-» и «_», до 30 знаков (например mo)")
+        if not name or len(name) > 60:
+            raise ValueError("название проекта: от 1 до 60 знаков")
+        if pid in seen_id:
+            raise ValueError("код проекта «%s» повторяется" % pid)
+        if name.casefold() in seen_name:
+            raise ValueError("проект «%s» уже есть" % name)
+        if pdir:
+            if not os.path.isabs(pdir) or re.search(r'[*?"<>|\x00-\x1f]', pdir) or ".." in re.split(r"[\\/]+", pdir):
+                raise ValueError("папка фото проекта «%s»: нужен полный путь без «..» (например E:\\Pictures from Google Photos)" % name)
+            pdir = os.path.normpath(pdir)
+        seen_id.add(pid)
+        seen_name.add(name.casefold())
+        out.append({"id": pid, "name": name, "photo_dir": pdir})
+    if not out:
+        raise ValueError("нужен хотя бы один проект")
+    return out
+
+
+def photo_dir_for(pid):
+    """Папка фото для проекта: своя (photo_dir); для основного архива без своей – «Хранилище фото» из настроек (Google Photos).
+    Пусто – проект не раскладывает фото."""
+    for p in projects():
+        if p["id"] == pid:
+            if p.get("photo_dir"):
+                return p["photo_dir"]
+            if pid == "mo":
+                return (_read_settings().get("photo_store") or "").strip().strip('"')
+    return ""
+
+
+BELONGS_ALIASES = {"молодёжный отдел": "mo", "theosis": "theosis", "благорез": "blagorez", "agapa": "agapa", "агапа": "agapa",
+                   "милосердная": "parish1", "кравцовка": "parish2", "семья": "family"}  # названия, которыми пишет модель (step8_decide.PROJECTS)
+
+
+def project_by_name(name):
+    """Проект по названию из разбора модели («Основной архив» → mo, «Милосердная» → parish1); неизвестное – пусто."""
+    n = (name or "").strip().casefold()
+    if not n or n == "неясно":
+        return ""
+    ids = {p["id"] for p in projects()}
+    for p in projects():
+        if p["name"].casefold() == n:
+            return p["id"]
+    alias = BELONGS_ALIASES.get(n, "")
+    return alias if alias in ids else ""
+
+
+def save_projects(lst):
+    """Сохраняет проекты; хранилища, ссылавшиеся на удалённый проект, остаются без проекта."""
+    lst = validate_projects(lst)
+    ids = {p["id"] for p in lst}
+    st = _read_settings()
+    st["projects"] = lst
+    stores = st.get(SETTINGS_KEY)
+    if isinstance(stores, list):
+        for s in stores:
+            if isinstance(s, dict) and s.get("project") not in ids:
+                s["project"] = ""
+    _write_settings(st)
+    return lst
+
+
 def load():
     raw = _read_settings().get(SETTINGS_KEY)
     out = []
+    pids = {p["id"] for p in projects()}
     for s in raw if isinstance(raw, list) else []:
         if isinstance(s, dict) and s.get("path"):
             out.append({"id": str(s.get("id") or _make_id(s["path"])), "name": str(s.get("name") or os.path.basename(s["path"].rstrip("\\/")) or s["path"]),
                         "path": s["path"], "role": s.get("role") if s.get("role") in ROLES else ROLES[3],
                         "enabled": bool(s.get("enabled", True)), "in_structure": bool(s.get("in_structure", True)),
-                        "photo": bool(s.get("photo"))})
+                        "photo": bool(s.get("photo")), "project": s.get("project") if s.get("project") in pids else ""})
     return out
 
 
@@ -185,8 +279,11 @@ def validate(item, others=(), exclude_id=None, check_exists=True):
     for b in builtin():
         if b["name"].casefold() == name.casefold():
             raise ValueError("название «%s» занято диском отдела" % name)
+    project = str(item.get("project") or "").strip()
+    if project and project not in {p["id"] for p in projects()}:
+        raise ValueError("проект «%s» не найден в списке проектов" % project)
     return {"id": sid, "name": name, "path": ap, "role": role, "enabled": bool(item.get("enabled", True)),
-            "in_structure": bool(item.get("in_structure", True)), "photo": bool(item.get("photo"))}
+            "in_structure": bool(item.get("in_structure", True)), "photo": bool(item.get("photo")), "project": project}
 
 
 def save_all(lst):
@@ -208,7 +305,7 @@ def update(sid, changes):
     cur = load()
     for i, s in enumerate(cur):
         if s["id"] == sid:
-            merged = dict(s, **{k: v for k, v in (changes or {}).items() if k in ("name", "path", "role", "enabled", "in_structure", "photo")})
+            merged = dict(s, **{k: v for k, v in (changes or {}).items() if k in ("name", "path", "role", "enabled", "in_structure", "photo", "project")})
             cur[i] = validate(merged, cur, exclude_id=sid, check_exists=merged["path"] != s["path"] or bool(merged.get("enabled")))
             save_all(cur)
             return cur[i]
