@@ -866,6 +866,9 @@ def detail(k):
     if not r:
         return {}
     out = {"key": k, "name": r["name"], "folder": r["folder"], "size": r.get("size"), "modified": r.get("modified"), "models": []}
+    pi = jl("decide_images.jsonl").get(k)
+    if pi:  # описание картинки модели зрения: полный текст – здесь, в списке только начало
+        out["photo_desc"] = {"seen": pi.get("seen") or "", "reason": pi.get("reasoning") or "", "event": pi.get("event") or "", "date": pi.get("date") or ""}
     for nm, src in (("gemma", jl("decide_gemma.jsonl") or jl("decide.jsonl")), ("итог (после слияния)", jl("decide.jsonl")),
                     ("qwen", jl("decide_q.jsonl")), ("Haiku", haiku()), ("повтор", recheck_answers())):
         d = src.get(k)

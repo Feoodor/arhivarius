@@ -211,8 +211,7 @@ def slim(it):
     o = {k: it.get(k) for k in keep}
     fin = it.get("final") or {}
     if it.get("step") == "photo":  # описание картинки от модели зрения: что видно и почему такая папка
-        o["photo_desc"] = {"seen": str(fin.get("seen") or "")[:300], "reason": str(fin.get("reason") or "")[:450],
-                           "event": str(fin.get("event") or ""), "date": str(fin.get("date") or "")}
+        o["photo_desc"] = {"seen": str(fin.get("seen") or "")[:160]}  # полное описание – в /api/detail
 
     def same(v):
         return all(v.get(k) == fin.get(k) for k in ("name", "folder", "pct", "why"))

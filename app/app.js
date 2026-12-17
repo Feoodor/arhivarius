@@ -766,7 +766,7 @@ function renderPeek(){
    ${vs.length>1?`<div class="sec"><h4>Варианты моделей</h4><div class="vars">${vs.map(g=>{const m=g.m,v=it[m];const on=g.ms.includes(it._choice||it.rec||'final')&&!it._edited;
      return `<button class="var ${on?'on':''}" data-a="choose" data-m="${m}"><span class="m">${esc(g.ms.map(x=>MODELS[x]||x).join(', '))}${g.ms.includes(it.rec)?' · рекомендую':''}</span><span class="vn">${esc(v.name||'—')}</span><span class="vf">${esc(v.folder||'')}</span><span class="vp" title="Оценка самой модели – до проверки кодом. Кольцо вверху – после проверки.">${v.pct!=null?'модель '+v.pct+'%':''}</span></button>`}).join('')}</div></div>`:''}
    <div class="sec"><h4>Сейчас</h4><div style="font-size:13px"><div class="w" style="word-break:break-word"><b>${esc(it.name)}</b></div><div class="muted" style="word-break:break-word">${esc(cur)}</div><div class="faint">${fmtSize(it.size)}${it.modified?' · изменён '+esc(it.modified.slice(0,10)):''}</div></div></div>
-   ${it.photo_desc?`<div class="sec"><h4>Что на фото</h4><div style="font-size:13px"><div style="white-space:pre-wrap">${esc(it.photo_desc.seen||'Описания нет.')}</div>${it.photo_desc.reason?`<div class="faint" style="white-space:pre-wrap;margin-top:6px">Почему такая папка: ${esc(it.photo_desc.reason)}</div>`:''}${it.photo_desc.event||it.photo_desc.date?`<div class="faint" style="margin-top:4px">${[it.photo_desc.event,it.photo_desc.date].filter(Boolean).map(esc).join(' · ')}</div>`:''}</div></div>`:''}
+   ${it.photo_desc?`<div class="sec"><h4>Что на фото</h4><div id="pkPhoto" style="font-size:13px"><div style="white-space:pre-wrap">${esc(it.photo_desc.seen||'Описания нет.')}</div><div class="faint">Загружаю подробности…</div></div></div>`:''}
    <div class="sec"><h4>${ic('eye')}Просмотр</h4>${openBtns(it.key,it.id)}<div id="pkPrev"><div class="skel" style="height:120px"></div></div></div>
    <div class="sec" id="pkSimW" hidden><h4>Похожие нерешённые</h4><div id="pkSim"></div></div>
    <div class="sec"><h4>Пояснения моделей</h4><div id="pkDet"><div class="skel" style="height:60px"></div></div></div></div>`;
@@ -777,7 +777,9 @@ function renderPeek(){
     const sm=d.filter(x=>S.byKey.has(x.key)&&!S.byKey.get(x.key)._done).slice(0,8);if(!sm.length)return;$('#pkSimW').hidden=false;
     $('#pkSim').innerHTML=sm.map(x=>`<div class="sim"><div class="t"><div>${esc(x.name)}</div><div class="faint">${esc(x.why)}</div></div><button class="btn sm" data-a="simSame" data-k="${esc(x.key)}" title="Принять этот файл с его именем в ту же папку, что выбрана сейчас">${EX()?'Перенести':'Принять'} туда же</button></div>`).join('')+
       `<button class="btn sm" style="margin-top:8px" data-a="simAll">Все ${sm.length} – туда же…</button>`;S._sim=sm.map(x=>x.key)});
-  api('/api/detail?key='+encodeURIComponent(k)).then(d=>{if(S.peek!==k)return;const e=$('#pkDet');if(!e)return;
+  api('/api/detail?key='+encodeURIComponent(k)).then(d=>{if(S.peek!==k)return;const ph=$('#pkPhoto');
+    if(ph&&d.photo_desc){const pd=d.photo_desc;ph.innerHTML=`<div style="white-space:pre-wrap">${esc(pd.seen||'Описания нет.')}</div>${pd.reason?`<div class="faint" style="white-space:pre-wrap;margin-top:6px">Почему такая папка: ${esc(pd.reason)}</div>`:''}${pd.event||pd.date?`<div class="faint" style="margin-top:4px">${[pd.event,pd.date].filter(Boolean).map(esc).join(' · ')}</div>`:''}`}
+    const e=$('#pkDet');if(!e)return;
     const ms=(d.models||[]).filter(m=>m.why);e.innerHTML=ms.length?ms.map(m=>`<div class="model"><b>${esc(m.model)}</b>${m.confidence!=null?` <span class="faint">· ${esc(m.confidence)}${/\d$/.test(String(m.confidence))?'%':''}</span>`:''}<div style="white-space:pre-wrap;margin-top:2px">${esc(m.why)}</div>${m.alt?`<div class="faint">Запасная папка: ${esc(m.alt)}</div>`:''}</div>`).join(''):'<div class="faint">Пояснений нет.</div>'});
 }
 function openPeek(k){if(!S.byKey.has(k))return;const was=S.peek;S.peek=k;if(!was&&isMobile())history.pushState({peek:1},'');
