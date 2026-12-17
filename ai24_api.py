@@ -164,7 +164,7 @@ def post(r, j, h):
                 h._json(G.accept(j.get("id"), j.get("keys") or None, exec_now=app_api.settings().get("exec_now", True) is not False))
             else:
                 h._json(G.reject(j.get("id"), j.get("keys") or None))
-        elif r in ("storages/add", "storages/update", "storages/remove", "storages/scan"):
+        elif r in ("storages/add", "storages/update", "storages/remove", "storages/scan", "storages/projects/save"):
             if _remote(h):  # какие папки компьютера подключать – решается только на самом компьютере
                 h._json({"ok": False, "error": "хранилища подключаются только на компьютере с программой"})
                 return True
