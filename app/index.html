@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/app/manifest.webmanifest">
-<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/app/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="256x256" href="/app/icon-256.png"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
 <title>Архивариус</title>
 <script>/* тема до первой отрисовки – без вспышки белого */
 (function(){try{var s=JSON.parse(localStorage.getItem('arh.look')||'{}');var t=s.theme||'system';if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
@@ -56,7 +56,7 @@ svg.i.l{width:18px;height:18px}
 #app.peeking{grid-template-columns:var(--side) 1fr var(--peek)}
 #side{background:var(--side-bg);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-right:1px solid var(--ln);display:flex;flex-direction:column;min-height:0;padding:10px 8px}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 12px}
-.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--g1),var(--g2));display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;box-shadow:0 2px 8px color-mix(in srgb,var(--g1) 35%,transparent);flex:none}
+.logo img{width:100%;height:100%;border-radius:8px;display:block}.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--g1),var(--g2));display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px;box-shadow:0 2px 8px color-mix(in srgb,var(--g1) 35%,transparent);flex:none}
 .brand b{font-size:15px;font-weight:650}
 .brand small{display:block;color:var(--mu);font-size:11.5px;font-weight:400;margin-top:-1px}
 .sbtn{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:var(--r2);color:var(--mu);margin-bottom:8px;border:1px solid var(--ln);background:var(--surf)}
@@ -519,7 +519,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
 <body>
 <div id="app">
   <aside id="side" aria-label="Разделы">
-    <div class="brand"><div class="logo">А</div><div><b>Архивариус</b><small id="sideSub">разбор архива</small></div></div>
+    <div class="brand"><div class="logo"><img src="/app/icon-64.png" alt="" width="28" height="28">А</div><div><b>Архивариус</b><small id="sideSub">разбор архива</small></div></div>
     <button class="sbtn" data-a="palette"><svg class="i"><use href="#i-search"/></svg>Поиск и команды<kbd>Ctrl K</kbd></button>
     <nav class="nav" id="nav"></nav>
     <div class="sfoot">
@@ -529,7 +529,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
     </div>
   </aside>
   <main id="main">
-    <div class="mtop"><div class="logo">А</div><b id="mTitle">Архивариус</b>
+    <div class="mtop"><div class="logo"><img src="/app/icon-64.png" alt="" width="28" height="28">А</div><b id="mTitle">Архивариус</b>
       <button class="ib" data-a="palette" aria-label="Поиск"><svg class="i l"><use href="#i-search"/></svg></button>
       <button class="ib" data-a="theme" aria-label="Тема"><svg class="i l"><use href="#i-moon"/></svg></button></div>
     <div class="wrap" id="view"></div>
@@ -790,7 +790,7 @@ function v_overview(){
    <button class="btn" data-a="pick">${ic('upload')}Загрузить файлы</button></div>`;
   if(S.version&&S.version.newer)h+=`<div class="suggest" style="margin-bottom:12px"><span class="t">${ic('bolt')} Доступна новая версия <b>${esc(S.version.latest.tag)}</b> (у вас ${esc(S.version.version)}).</span><button class="btn sm" data-go="settings">Подробнее</button></div>`;
   h+=pendBanner();
-  if(sure)h+=`<div class="hero"><div class="logo">${ic('bolt')}</div><div class="t"><b>${plural(sure,'уверенный файл','уверенных файла','уверенных файлов')} ${EX()?'можно перенести сразу':'можно принять пачкой'}</b><div class="muted">Уверенность от ${S.settings.auto_threshold||95}% и без единого замечания проверки. ${EX()?'Каждый перенос записывается в журнал и отменяется.':'Решения запишутся, а перенос на Диске – кнопкой «Перенести сейчас».'}</div></div>
+  if(sure)h+=`<div class="hero"><div class="logo"><img src="/app/icon-64.png" alt="" width="28" height="28">${ic('bolt')}</div><div class="t"><b>${plural(sure,'уверенный файл','уверенных файла','уверенных файлов')} ${EX()?'можно перенести сразу':'можно принять пачкой'}</b><div class="muted">Уверенность от ${S.settings.auto_threshold||95}% и без единого замечания проверки. ${EX()?'Каждый перенос записывается в журнал и отменяется.':'Решения запишутся, а перенос на Диске – кнопкой «Перенести сейчас».'}</div></div>
    <button class="btn" data-go="review/sure">Посмотреть</button><button class="btn pri" data-a="moveSure">${MV().verb}</button></div>`;
   if(!st)return h+'<div class="skel" style="height:96px"></div><div class="skel" style="height:220px"></div>';
   if(st.error)return h+`<div class="card">Статистика не загрузилась: ${esc(st.error)}</div>`;
@@ -1162,7 +1162,7 @@ function v_shortcuts(){
   if(!S.shortcuts)return h+'<div class="skel" style="height:160px"></div>';
   if(S.shortcuts.error)return h+`<div class="card">Не удалось составить план: ${esc(S.shortcuts.error)}</div>`;
   const pl=S.shortcuts.plan||[];const nw=pl.filter(p=>!p.exists);
-  h+=`<div class="hero"><div class="logo">${ic('link')}</div><div class="t"><b>${plural(nw.length,'новый ярлык','новых ярлыка','новых ярлыков')}</b><div class="muted">Уже созданы: ${fmtN(pl.length-nw.length)}. Исходящие с номером называются «Исх-209_…» и стоят ${st.journal_sort_out==='number'?'по порядку номеров':'по дате'}.</div></div><button class="btn pri" data-a="scApply" ${nw.length?'':'disabled'}>Создать ярлыки</button></div>`;
+  h+=`<div class="hero"><div class="logo"><img src="/app/icon-64.png" alt="" width="28" height="28">${ic('link')}</div><div class="t"><b>${plural(nw.length,'новый ярлык','новых ярлыка','новых ярлыков')}</b><div class="muted">Уже созданы: ${fmtN(pl.length-nw.length)}. Исходящие с номером называются «Исх-209_…» и стоят ${st.journal_sort_out==='number'?'по порядку номеров':'по дате'}.</div></div><button class="btn pri" data-a="scApply" ${nw.length?'':'disabled'}>Создать ярлыки</button></div>`;
   const by={};for(const p of pl)(by[p.parent]=by[p.parent]||[]).push(p);
   for(const [par,ps] of Object.entries(by)){const all=S.scAll[par];const show=all?ps:ps.slice(0,40);
     h+=`<h2 style="font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="faint" style="font-weight:400">Папка журнала:</span> ${crumbs(par,false,true)} <span class="muted" style="font-weight:400">${plural(ps.length,'ярлык','ярлыка','ярлыков')}</span></h2>

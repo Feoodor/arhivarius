@@ -1066,7 +1066,7 @@ def shortcut_apply(keys):
 # ---------- маршруты ----------
 STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/html"),
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
-          "/app/sw.js": ("sw.js", "application/javascript"), "/app/icon.svg": ("icon.svg", "image/svg+xml"),
+          "/app/sw.js": ("sw.js", "application/javascript"), "/app/favicon.ico": ("favicon.ico", "image/x-icon"), "/app/icon-64.png": ("icon-64.png", "image/png"), "/app/icon-192.png": ("icon-192.png", "image/png"), "/app/icon-256.png": ("icon-256.png", "image/png"), "/app/icon-512.png": ("icon-512.png", "image/png"), "/app/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
           "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript"),
           "/app/ai25.js": ("ai25.js", "application/javascript")}
 
