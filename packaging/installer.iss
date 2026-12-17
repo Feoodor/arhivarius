@@ -19,7 +19,7 @@ OutputDir=..\dist
 OutputBaseFilename=Arhivarius-{#AppVer}-setup
 Compression=lzma2
 SolidCompression=yes
-CloseApplications=yes
+CloseApplications=no
 WizardStyle=modern
 SetupIconFile=arhivarius.ico
 UninstallDisplayIcon={app}\Arhivarius.exe
@@ -49,6 +49,22 @@ Filename: "{app}\Arhivarius.exe"; Description: "Запустить Архива�
 [Code]
 var
   DataPage: TInputDirWizardPage;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  rc: Integer;
+begin
+  Result := '';
+  { Программа без окна не закрывается штатно: останавливаем задачу автозапуска и саму программу }
+  Exec('schtasks.exe', '/End /TN "Arhivarius server"', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Exec('taskkill.exe', '/IM Arhivarius.exe /T', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(3000);
+  Exec('taskkill.exe', '/F /IM Arhivarius.exe /T', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(1500);
+  { 0 – закрыта; 128 – уже не запущена }
+  if (rc <> 0) and (rc <> 128) then
+    Result := 'Не удалось остановить программу Архивариус. Закройте её в диспетчере задач и повторите установку.';
+end;
 
 procedure InitializeWizard;
 var
