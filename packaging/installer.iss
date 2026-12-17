@@ -22,6 +22,8 @@ SolidCompression=yes
 CloseApplications=no
 WizardStyle=modern
 SetupIconFile=arhivarius.ico
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=wizard_small.bmp
 UninstallDisplayIcon={app}\Arhivarius.exe
 DisableProgramGroupPage=yes
 
