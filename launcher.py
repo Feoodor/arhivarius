@@ -58,11 +58,19 @@ def open_window(url):
     for exe in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
                 r"C:\Program Files\Google\Chrome\Application\chrome.exe"):
         if os.path.exists(exe):
-            subprocess.Popen([exe, "--app=" + url, "--window-size=1280,860", "--user-data-dir=" + prof,
-                              "--disable-extensions", "--no-first-run", "--no-default-browser-check",
-                              "--disable-sync", "--disable-features=msEdgeSidebarV2,msHubApps,EdgeShoppingAssistantEnabled"])
+            subprocess.Popen(window_command(exe, url, prof))
             return
     webbrowser.open(url)
+
+
+APP_ID = "Arhivarius"  # одна иконка на панели задач: окно программы и закреплённый ярлык с этим же идентификатором
+
+
+def window_command(exe, url, prof):
+    """Команда окна программы. --app-id связывает окно с идентификатором программы, а не с Edge."""
+    return [exe, "--app=" + url, "--app-id=" + APP_ID, "--window-size=1280,860", "--user-data-dir=" + prof,
+            "--disable-extensions", "--no-first-run", "--no-default-browser-check",
+            "--disable-sync", "--disable-features=msEdgeSidebarV2,msHubApps,EdgeShoppingAssistantEnabled"]
 
 
 def main():

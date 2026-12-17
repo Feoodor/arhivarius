@@ -5,14 +5,9 @@ GET  /api/app/storages25/review?sid=       – предложения модел
 GET  /api/app/storages25/history?sid=      – журнал переносов хранилища
 GET  /api/app/storages25/photo?sid=        – группы фото (код, название, дата, папка ГГГГ-ММ-ДД_КОД_Название)
 GET  /api/app/storages25/photo/batches?sid=– раскладки фото (для отката)
-GET  /api/app/storages25/sensitive?sid=    – файлы, пропущенные как чувствительные: имя, причина по-человечески, можно ли разрешить; уже разрешённые и маски (2.6.0)
-GET  /api/app/storages25/search?q=&scope=&text=1 – поиск по архиву и всем хранилищам: по имени и папке, по желанию по тексту (2.6.0)
-GET  /api/app/storages25/errors?sid=       – файлы с ошибками разбора, причина по-человечески (2.6.0)
+GET  /api/app/storages25/sensitive?sid=    – файлы, пропущенные как секретные (только имена и причина)
 POST /api/app/storages25/run|stop|index    – «Проиндексировать сейчас», «Остановить», только обновить индекс
 POST /api/app/storages25/preview|accept|reject|reset|undo|to_archive   – предложения и переносы (по нажатию человека)
-POST /api/app/storages25/from_archive/preview|from_archive             – перенос с диска архива в хранилище (предпросмотр; потом с confirm:true) (2.6.0)
-POST /api/app/storages25/sens_allow|sens_deny                          – «Это не секрет, разбирать» (по файлу или маске) и обратно (2.6.0)
-POST /api/app/storages25/retry_errors                                  – «Повторить ошибочные»: снять отметки ошибок и запустить разбор (2.6.0)
 POST /api/app/storages25/photo/group|plan|apply|rollback               – режим «хранилище фото»
 Всё, что меняет файлы или запускает модели, – только с компьютера с программой (не из браузера по сети).
 """
@@ -27,8 +22,7 @@ def _remote(h):
 
 
 def status():
-    """Сводка для страницы. Не блокирует: если данные хранилища большие и сводка устарела, отдаётся прежняя (stale), а пересчёт идёт в фоне."""
-    return {"storages": SA.all_status(wait=False), "job": SA.job_state(), "stages": SA.STAGE_TITLES}
+    return {"storages": SA.all_status(), "job": SA.job_state(), "stages": SA.STAGE_TITLES}
 
 
 _qc = {"t": 0, "v": None}
@@ -70,43 +64,7 @@ def review(sid, state=None, limit=1000):
 
 
 def sensitive(sid):
-    """Что пропущено как чувствительное и почему; что уже разрешено человеком; маски. Содержимое файлов не читается и не отдаётся."""
-    rows = SA.read_index(sid)
-    files = []
-    for r in rows:
-        if r.get("sens"):
-            files.append({"key": r["key"], "rel": r["rel"], "name": r["name"], "why": r["sens"], "why_text": r.get("sens_why") or r["sens"], "hit": r.get("sens_hit", ""),
-                          "hard": bool(r.get("sens_hard")), "can_allow": not r.get("sens_hard"), "size": r["size"]})
-    allowed = [{"key": r["key"], "rel": r["rel"], "name": r["name"], "was": r["sens_ok"]} for r in rows if r.get("sens_ok")]
-    a = SA.load_allow(sid)
-    return {"files": files[:2000], "total": len(files), "allowed": allowed[:500], "masks": a["masks"], "allowed_files": a["files"]}
-
-
-def errors(sid):
-    rows = SA.read_index(sid)
-    items = SA.error_files(sid, rows)
-    return {"errors": [{"key": e["key"], "rel": e["rel"], "stage": SA.STAGE_TITLES.get(e["stage"], e["stage"]), "why": e["why"]} for e in items[:500]],
-            "total": len(items), "summary": SA.error_summary(sid, rows)}
-
-
-def from_archive_preview(j):
-    import storage_moves as SM
-    sid = j.get("sid")
-    pv = SM.preview_from_archive(sid, j.get("src") or "", j.get("dest", ""), j.get("new_name", ""), j.get("photo") or None) if not (j.get("photo_ask")) else None
-    st = SA.get_storage(sid) or {}
-    out = pv or {"ok": True}
-    r = SM.archive_row(j.get("src") or "") or {}
-    out["archive_name"] = r.get("name", "")
-    out["archive_folder"] = (r.get("root", "") + "/" + r.get("folder", "")).strip("/")
-    out["date_guess"] = (r.get("modified") or "")[:10]
-    if __import__("storages").is_photo(st):
-        try:
-            import photo_store as PS
-            import storage_photos as SPH
-            out["codes"] = PS.suggest_codes(SPH._events_dir(), st["path"])
-        except Exception:
-            out["codes"] = []
-    return out
+    return [{"rel": r["rel"], "why": r["sens"], "size": r["size"]} for r in SA.read_index(sid) if r.get("sens")][:2000]
 
 
 def index_bg(sid):
@@ -142,12 +100,7 @@ def get(r, a, h):
             import storage_photos as SP
             h._json({"batches": SP.batches(sid)})
         elif r == "sensitive":
-            h._json(sensitive(sid))
-        elif r == "errors":
-            h._json(errors(sid))
-        elif r == "search":
-            import storage_search as SS
-            h._json(SS.search(a.get("q", ""), a.get("scope") or "all", a.get("text") in ("1", "true", True), int(a.get("limit") or 60)))
+            h._json({"files": sensitive(sid)})
         else:
             return False
     except (ValueError, OSError) as e:
@@ -184,18 +137,6 @@ def post(r, j, h):
             h._json(SM.reset(sid, j.get("key")))
         elif r == "undo":
             h._json(SM.undo(sid, j.get("key")))
-        elif r == "sens_allow":
-            h._json(SA.allow_sensitive(sid, j.get("key") or None, j.get("mask") or None))
-        elif r == "sens_deny":
-            h._json(SA.deny_sensitive(sid, j.get("key") or None, j.get("mask") or None))
-        elif r == "retry_errors":
-            rr = SA.retry_errors(sid)
-            rs = SA.start_job([sid]) if (rr["reset"] or rr["decide_retry"]) else {"ok": True, "note": "ошибок нет"}
-            h._json(dict(rr, job=rs, ok=rs.get("ok", True) is not False, error=rs.get("error", "")))
-        elif r == "from_archive/preview":
-            h._json(from_archive_preview(j))
-        elif r == "from_archive":
-            h._json(SM.from_archive(sid, j.get("src") or "", j.get("dest", ""), j.get("new_name", ""), confirm=j.get("confirm") is True, photo=j.get("photo") or None))
         elif r == "to_archive":
             h._json(SM.to_archive(sid, j.get("key"), j.get("dest", ""), j.get("new_name", ""), confirm=j.get("confirm") is True))
         elif r.startswith("photo/"):

@@ -1,12 +1,12 @@
 {
   "name": "Архивариус",
   "short_name": "Архивариус",
-  "description": "Умная организация, поиск и разбор файлового архива",
+  "description": "Разбор и переименование архива на Google Диске",
   "start_url": "/app",
   "scope": "/app",
   "display": "standalone",
-  "background_color": "#08232d",
-  "theme_color": "#123944",
+  "background_color": "#ffffff",
+  "theme_color": "#0f74d0",
   "lang": "ru",
   "icons": [
     {

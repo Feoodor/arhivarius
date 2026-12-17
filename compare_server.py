@@ -13,6 +13,7 @@ choice: gemma|qwen|haiku|recheck|final|manual|group|similar|fix_name.
 import csv, ctypes, datetime, difflib, glob, json, os, re, subprocess, sys, threading, time, unicodedata
 import urllib.parse
 import step8_decide as S8
+import file_kinds
 import private_api  # вкладка «Частный разбор», живой список папок
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from common import DATA, MOUNT, load_index, remap_folder
@@ -292,7 +293,7 @@ def build_items():
         d = g.get(k) or {}
         F = fin.get(k) or d or sched_new.get(k) or {}
         it = {"key": k, "id": r["id"], "name": r["name"], "root": r["root"], "folder": r["folder"],
-              "ext": os.path.splitext(r["name"])[1].lower(),
+              "ext": os.path.splitext(r["name"])[1].lower(), "kind": file_kinds.kind(r["name"], r["folder"]),
               "gemma": variant(d, r, bulk, k) if d and not d.get("second_opinion") and (d.get("final") or d.get("error")) else None,
               "qwen": variant(q[k], r, bulk, k) if k in q and q[k].get("final") else None,
               "haiku": None, "recheck": None, "sonnet": None, "cloud": None,

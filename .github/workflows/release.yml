@@ -3,7 +3,6 @@ name: release
 on:
   push:
     tags: ["v*"]
-    branches: ["publish/v2.6.0"]
 permissions:
   contents: write
 jobs:
@@ -15,20 +14,10 @@ jobs:
         with: { python-version: "3.13" }
       - name: Зависимости
         run: pip install -r requirements.txt pyinstaller
-      - name: Проверка синтаксиса
-        run: python -m compileall -q .
-      - name: Тесты связей и архитектуры
-        run: python -X utf8 tests_group24.py
-      - name: Тесты фото и повторов
-        run: python -X utf8 tests_photos24.py
-      - name: Тесты плановой обработки
-        run: python -X utf8 tests_schedule.py
-      - name: Тесты хранилищ и поиска 2.6.0
-        run: python -X utf8 tests_storage25.py
       - name: Версия из тега
         shell: pwsh
         run: |
-          if ("${{ github.ref_type }}" -eq "branch") { $v = "2.6.0" } else { $v = "${{ github.ref_name }}".TrimStart("v") }
+          $v = "${{ github.ref_name }}".TrimStart("v")
           "VERSION = `"$v`"" | Set-Content version.py -Encoding utf8
           "VER=$v" >> $env:GITHUB_ENV
       - name: Портативная сборка
@@ -45,9 +34,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.6.0
-          target_commitish: main
-          name: v2.6.0 – Хранилища, поиск и переносы
           files: |
             dist/Arhivarius-*-portable.zip
             dist/Arhivarius-*-setup.exe

@@ -7,7 +7,7 @@
 Журнал: DATA/live_actions.jsonl (from, to, размер). Удаления нет. Перенос из step10 (actions.jsonl) тоже учитывается
 при поиске, где файл сейчас.
 """
-import datetime, json, os, re, threading
+import datetime, errno, json, os, re, shutil, threading
 from common import DATA, MOUNT, remap_folder
 
 LIVE = os.path.join(DATA, "live_actions.jsonl")
@@ -64,13 +64,34 @@ def _do(r, src, dst, op, reason):
         note = "имя было занято – добавлен номер: " + os.path.basename(dst)
     size = os.path.getsize(src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    os.rename(src, dst)
+    _move(src, dst, size)
     if not (os.path.isfile(dst) and not os.path.exists(src) and os.path.getsize(dst) == size):
         return {"ok": False, "note": "проверка после переноса не прошла: " + dst}
     with open(LIVE, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.datetime.now().isoformat(timespec="seconds"), "key": r["key"], "op": op,
                             "from": src, "to": dst, "size": size, "reason": reason}, ensure_ascii=False) + "\n")
     return {"ok": True, "to": dst, "note": note} if note else {"ok": True, "to": dst}
+
+
+def _move(src, dst, size):
+    """os.rename внутри одного диска; между дисками (WinError 17 / EXDEV) – копия с проверкой размера и затем удаление исходника."""
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV and getattr(e, "winerror", None) != 17:
+            raise
+    tmp = dst + ".part"
+    try:
+        shutil.copy2(src, tmp)
+        if os.path.getsize(tmp) != size:
+            raise OSError("копия неполная: " + os.path.basename(dst))
+        os.replace(tmp, dst)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    os.remove(src)
 
 
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
@@ -130,4 +151,7 @@ def apply(rec, r):
         op = {"move": "move", "rename": "move", "quarantine": "quarantine"}.get(rec["decision"], "back")
         reason = "имя принято, место – позже" if rec["decision"] == "rename" else \
             {"move": "одобрено в таблице", "quarantine": "карантин из таблицы"}.get(op, "отмена в таблице")
-        return _do(r, src, dst, op, reason)
+        try:
+            return _do(r, src, dst, op, reason)
+        except OSError as e:
+            return {"ok": False, "note": "%s: %s" % (type(e).__name__, e)}

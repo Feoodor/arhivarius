@@ -28,7 +28,6 @@ from urllib.parse import urlparse
 import numpy as np
 
 import common
-import storage_sens as sens
 import storages
 from common import DATA
 from config import OLLAMA_URL
@@ -52,98 +51,37 @@ K_NEIGHBORS = 8
 _lock = threading.RLock()
 
 # ---------- секретные и чувствительные файлы (по именам; содержимое не читается) ----------
-# Признаки и правила – в storage_sens.py (с 2.6.0 точнее: без «Паспортный стол», «ключевые слова», «секретарь»…).
+SENSITIVE = [
+    ("пароли", r"парол|passw(?:or)?d|passwd|(?<![a-zа-яё0-9])pwd(?![a-zа-яё0-9])|credential|уч[её]тн\w*\s*данн|логин\w*[ _-]*и[ _-]*парол|(?<![a-zа-яё0-9])logins?(?![a-zа-яё0-9])"),
+    ("ключи и токены", r"секрет|secret|токен|(?<![a-zа-яё0-9])tokens?(?![a-zа-яё0-9])|api[ _-]?key|apikey|private[ _-]?key|id_rsa|id_ed25519|ssh[ _-]?key|(?<![a-zа-яё0-9])ключ(?:и|а|ей|ом)?(?![a-zа-яё0-9])|"
+                       r"seed[ _-]?phrase|сид[ -]?фраз|мнемоническ|recovery[ _-]?(?:code|key)|backup[ _-]?codes|(?<![a-zа-яё0-9])2fa(?![a-zа-яё0-9])|(?<![a-zа-яё0-9])otp(?![a-zа-яё0-9])|кошел[её]к|wallet\.dat"),
+    ("банковские карты", r"банковск\w*\s+карт|кредитн\w*\s+карт|кредитк|дебетов\w*\s+карт|credit[ _-]?card|debit[ _-]?card|(?<![a-zа-яё0-9])cvv(?![a-zа-яё0-9])|(?<![a-zа-яё0-9])cvc(?![a-zа-яё0-9])|(?<![a-zа-яё0-9])pin(?![a-zа-яё0-9])|"
+                         r"пин[ -]?код|номер\w*\s+карт|card[ _-]?number|реквизит\w*\s+карт"),
+    ("документы личности", r"паспорт|passport|снилс|(?<![a-zа-яё0-9])ssn(?![a-zа-яё0-9])|удостоверен\w*\s+личност|идентификационн\w*\s+номер|свидетельств\w*\s+о\s+рождени|id[ _-]?card"),
+    ("файл ключей или секретов", r"(?:^|[\\/])(?:client_secret|credentials|secrets?|token|auth)[^\\/]*\.json$|\.(?:pem|key|pfx|p12|ppk|kdbx?|keystore|jks|asc|gpg)$|(?:^|[\\/])\.env(?:\.\w+)?$|wallet\.dat$"),
+]
+_SENS_RE = [(label, re.compile(rx, re.I)) for label, rx in SENSITIVE]
+
+
 def sensitive_reason(rel, name=None):
     """Название причины («пароли», «ключи и токены»…), если по имени файла или папки это секретный или чувствительный файл, иначе пусто.
-    Смотрит только на ПУТЬ и ИМЯ – содержимое никогда не читается. Разрешения человека («Это не секрет») здесь не учитываются."""
-    return sens.reason(rel, name)
-
-
-def allow_path(sid):
-    return sdir(sid, "sens_allow.json")
-
-
-def load_allow(sid):
-    """{"files": [{"key","rel","ts"}], "masks": [{"mask","ts"}]} – что человек разрешил разбирать («Это не секрет»)."""
-    a = _rjson(allow_path(sid), {})
-    return {"files": [x for x in a.get("files", []) if isinstance(x, dict) and x.get("key")], "masks": [x for x in a.get("masks", []) if isinstance(x, dict) and x.get("mask")]}
-
-
-def _mask_hit(mask, rel):
-    import fnmatch
-    m = mask.lower()
-    rel_l = rel.lower().replace("\\", "/")
-    return fnmatch.fnmatchcase(rel_l if "/" in m else rel_l.rsplit("/", 1)[-1], m)
-
-
-def mark_sens(row, allow=None):
-    """Поставить в строке индекса sens (причина; пусто – можно разбирать), sens_why (пояснение), sens_hard (разрешить нельзя), sens_ok (разрешено человеком)."""
-    c = sens.check(row["rel"], row["name"])
-    row.pop("sens_ok", None)
-    if not c:
-        row["sens"], row["sens_why"], row["sens_hard"], row["sens_hit"] = "", "", False, ""
-        return row
-    allowed = False
-    if allow and not c["hard"]:
-        allowed = any(x["key"] == row["key"] for x in allow["files"]) or any(_mask_hit(x["mask"], row["rel"]) for x in allow["masks"])
-    if allowed:
-        row.update(sens="", sens_why="", sens_hard=False, sens_hit="", sens_ok=c["label"])
-    else:
-        row.update(sens=c["label"], sens_why=c["text"], sens_hard=c["hard"], sens_hit=c["hit"])
-    return row
-
-
-def allow_sensitive(sid, key=None, mask=None):
-    """«Это не секрет, разбирать»: по файлу (key) или по маске. Файлы с признаками ключей (.pem, .key, .env…) разрешить нельзя."""
-    with _lock:
-        a = load_allow(sid)
-        rows = read_index(sid)
-        if key:
-            r = next((x for x in rows if x["key"] == key), None)
-            if not r:
-                raise ValueError("файла нет в индексе хранилища (обновите индекс)")
-            c = sens.check(r["rel"], r["name"])
-            if c and c["hard"]:
-                raise ValueError("%s: файлы ключей и секретов разбирать нельзя, разрешить это невозможно" % r["name"])
-            if not any(x["key"] == key for x in a["files"]):
-                a["files"].append({"key": key, "rel": r["rel"], "ts": now_iso()})
-        elif mask:
-            m = sens.mask_ok(mask)
-            hit = [x for x in rows if _mask_hit(m, x["rel"])]
-            if not hit:
-                raise ValueError("под эту маску не подходит ни один файл хранилища")
-            if all((sens.check(x["rel"], x["name"]) or {}).get("hard") for x in hit):
-                raise ValueError("под маску подходят только файлы ключей и секретов: их разрешить нельзя")
-            if not any(x["mask"] == m for x in a["masks"]):
-                a["masks"].append({"mask": m, "ts": now_iso()})
-        else:
-            raise ValueError("нужен файл или маска")
-        _wjson(allow_path(sid), a)
-        n = _remark(sid, rows, a)
-        return {"ok": True, "allowed_now": n, "note": ("разрешено файлов: %d (файлы ключей и секретов остаются закрытыми)" % n) if mask else "файл будет разбираться со следующего запуска"}
-
-
-def deny_sensitive(sid, key=None, mask=None):
-    """Снова пропускать как чувствительное (отменить «Это не секрет»)."""
-    with _lock:
-        a = load_allow(sid)
-        a["files"] = [x for x in a["files"] if not (key and x["key"] == key)]
-        a["masks"] = [x for x in a["masks"] if not (mask and x["mask"] == mask)]
-        _wjson(allow_path(sid), a)
-        _remark(sid, read_index(sid), a)
-        return {"ok": True}
-
-
-def _remark(sid, rows, allow):
-    """Пересчитать пометки в индексе (после изменения разрешений); возвращает, сколько файлов теперь разрешено."""
-    n = 0
-    for r in rows:
-        was = r.get("sens")
-        mark_sens(r, allow)
-        if r.get("sens_ok"):
-            n += 1
-    _write_index(sid, rows, dict(index_meta(sid), sensitive=sum(1 for r in rows if r.get("sens"))))
-    return n
+    Смотрит только на ПУТЬ и ИМЯ – содержимое никогда не читается."""
+    rel = (rel or "").replace("\\", "/")
+    parts = [x for x in rel.split("/") if x]
+    if name and (not parts or parts[-1] != name):
+        parts.append(name)
+    if not parts:
+        return ""
+    for label, rx in _SENS_RE:
+        if label == "файл ключей или секретов":
+            if rx.search("/".join(parts)):
+                return label
+            continue
+        for i, part in enumerate(parts):
+            stem = os.path.splitext(part)[0] if i == len(parts) - 1 else part
+            if rx.search(stem):
+                return label
+    return ""
 
 
 # ---------- пути ----------
@@ -254,7 +192,7 @@ def index_meta(sid):
     return _rjson(sdir(sid, "index.meta.json"), {})
 
 
-def _row(st, rel, size, mtime, old=None, allow=None):
+def _row(st, rel, size, mtime, old=None):
     name = rel.rsplit("/", 1)[-1]
     folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
     ext = os.path.splitext(name)[1].lower()
@@ -262,12 +200,11 @@ def _row(st, rel, size, mtime, old=None, allow=None):
     key = (old or {}).get("key") or "st:%s:%s" % (st["id"], h)
     rid = (old or {}).get("id") or "%s_%s" % (st["id"], h)
     kind = kind_of(ext, name)
-    row = {"key": key, "id": rid, "sid": st["id"], "root": st["name"], "folder": folder, "rel": rel, "name": name, "ext": ext,
-           "mime": mimetypes.guess_type(name)[0] or "", "size": size, "mtime": int(mtime),
-           "modified": datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), "md5": "",
-           "local": os.path.join(st["path"], *rel.split("/")), "kind": kind, "sig": "%d:%d" % (size, int(mtime)),
-           "unsorted": (not folder) or bool(UNSORTED.search(folder))}
-    return mark_sens(row, allow)
+    return {"key": key, "id": rid, "sid": st["id"], "root": st["name"], "folder": folder, "rel": rel, "name": name, "ext": ext,
+            "mime": mimetypes.guess_type(name)[0] or "", "size": size, "mtime": int(mtime),
+            "modified": datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"), "md5": "",
+            "local": os.path.join(st["path"], *rel.split("/")), "kind": kind, "sig": "%d:%d" % (size, int(mtime)),
+            "sens": sensitive_reason(rel, name), "unsorted": (not folder) or bool(UNSORTED.search(folder))}
 
 
 def build_index(st, ctl=None, max_files=None):
@@ -281,7 +218,6 @@ def build_index(st, ctl=None, max_files=None):
         _wjson(sdir(sid, "index.meta.json"), meta)
         return meta
     prev = read_index(sid)
-    allow = load_allow(sid)
     by_rel = {r["rel"]: r for r in prev}
     found, trunc = [], False
     for root, dirs, files in os.walk(base, followlinks=False):
@@ -315,11 +251,12 @@ def build_index(st, ctl=None, max_files=None):
         old = by_rel.get(rel)
         if old:
             if old["size"] == size and old["mtime"] == int(mt):
-                r = mark_sens(dict(old), allow)  # правила имён и разрешения могли измениться
+                r = dict(old)
+                r["sens"] = sensitive_reason(rel, r["name"])  # правила имён могли измениться
                 r["unsorted"] = (not r["folder"]) or bool(UNSORTED.search(r["folder"]))
                 rows.append(r)
                 continue
-            rows.append(_row(st, rel, size, mt, old, allow))
+            rows.append(_row(st, rel, size, mt, old))
             changed += 1
             continue
         cand = [c for c in van_by_sig.get((size, int(mt)), []) if c["key"] not in used]
@@ -327,10 +264,10 @@ def build_index(st, ctl=None, max_files=None):
             cand = [c for c in cand if c["name"] == rel.rsplit("/", 1)[-1]]
         if len(cand) == 1:
             used.add(cand[0]["key"])
-            rows.append(_row(st, rel, size, mt, cand[0], allow))
+            rows.append(_row(st, rel, size, mt, cand[0]))
             moved += 1
         else:
-            rows.append(_row(st, rel, size, mt, None, allow))
+            rows.append(_row(st, rel, size, mt))
             new += 1
     gone = [r for r in vanished if r["key"] not in used]
     for r in gone:  # убрать то, что осталось от исчезнувших файлов
@@ -354,54 +291,27 @@ def row_by_key(sid, key):
     return next((r for r in read_index(sid) if r["key"] == key), None)
 
 
-def update_rows(sid, updates):
-    """Изменить сразу несколько строк индекса одной записью файла: updates = {ключ: {поле: значение}} (пакетная запись, 2.6.0)."""
-    with _lock:
-        rows = read_index(sid)
-        st = get_storage(sid)
-        allow = load_allow(sid)
-        hits = {}
-        for r in rows:
-            kw = updates.get(r["key"])
-            if not kw:
-                continue
-            r.update(kw)
-            if "rel" in kw:
-                rel = kw["rel"]
-                r["name"] = rel.rsplit("/", 1)[-1]
-                r["folder"] = rel.rsplit("/", 1)[0] if "/" in rel else ""
-                r["unsorted"] = (not r["folder"]) or bool(UNSORTED.search(r["folder"]))
-                if st:
-                    r["local"] = os.path.join(st["path"], *rel.split("/"))
-                mark_sens(r, allow)
-            hits[r["key"]] = r
-        if hits:
-            _write_index(sid, rows, index_meta(sid))
-        return hits
-
-
 def update_row(sid, key, **kw):
     """Изменить строку индекса на месте (после переноса человеком, чтобы страница не ждала следующего обхода)."""
-    return update_rows(sid, {key: kw}).get(key)
-
-
-def add_row(sid, rel):
-    """Добавить в индекс файл, появившийся в хранилище по действию человека (перенос из архива, откат): без обхода всей папки."""
     with _lock:
-        st = get_storage(sid)
-        if not st:
-            raise ValueError("хранилище не найдено")
-        fp = os.path.join(st["path"], *rel.split("/"))
-        s = os.stat(fp)
-        rows = read_index(sid)
-        old = next((r for r in rows if r["rel"] == rel), None)
-        row = _row(st, rel, s.st_size, s.st_mtime, old, load_allow(sid))
-        if old:
-            rows = [row if r["rel"] == rel else r for r in rows]
-        else:
-            rows.append(row)
-        _write_index(sid, rows, dict(index_meta(sid), files=len(rows)))
-        return row
+        rows, hit = read_index(sid), None
+        for r in rows:
+            if r["key"] == key:
+                r.update(kw)
+                hit = r
+        if hit:
+            if "rel" in kw:
+                rel = kw["rel"]
+                hit["name"] = rel.rsplit("/", 1)[-1]
+                hit["folder"] = rel.rsplit("/", 1)[0] if "/" in rel else ""
+                hit["unsorted"] = (not hit["folder"]) or bool(UNSORTED.search(hit["folder"]))
+                st = get_storage(sid)
+                if st:
+                    hit["local"] = os.path.join(st["path"], *rel.split("/"))
+                hit["sens"] = sensitive_reason(rel, hit["name"])
+            meta = index_meta(sid)
+            _write_index(sid, rows, meta)
+        return hit
 
 
 def drop_row(sid, key):
@@ -422,18 +332,12 @@ def all_rows(only_enabled=True):
 
 # ---------- прогресс (инкрементальность) ----------
 class Progress:
-    """progress.json: {id файла: {этап: {"sig": версия файла, "st": статус}}}. Этап сделан, если sig совпал с нынешней версией файла.
-    Запись пачками (с 2.6.0): не чаще раза в 15 секунд или после 200 отметок и обязательно в конце этапа – на большом хранилище
-    файл в сотни тысяч строк не переписывается после каждых 25 файлов. live(n) – необязательный обратный вызов: «сделано n в этом этапе»."""
-    EVERY_N, EVERY_SEC = 200, 15
+    """progress.json: {id файла: {этап: {"sig": версия файла, "st": статус}}}. Этап сделан, если sig совпал с нынешней версией файла."""
 
     def __init__(self, sid):
         self.sid = sid
         self.d = _rjson(sdir(sid, "progress.json"), {})
         self._n = 0
-        self._t = time.time()
-        self.stage_n = 0
-        self.live = None
 
     def get(self, row, stage):
         v = (self.d.get(row["id"]) or {}).get(stage)
@@ -442,40 +346,11 @@ class Progress:
     def set(self, row, stage, st="ok", **extra):
         self.d.setdefault(row["id"], {})[stage] = dict(sig=row["sig"], st=st, **extra)
         self._n += 1
-        self.stage_n += 1
-        if self._n >= self.EVERY_N or time.time() - self._t >= self.EVERY_SEC:
+        if self._n % 25 == 0:
             self.save()
-        if self.live:
-            self.live(self.stage_n)
-
-    def begin_stage(self):
-        self.stage_n = 0
 
     def save(self):
-        if self._n == 0 and os.path.exists(sdir(self.sid, "progress.json")):
-            return  # с прошлой записи ничего не менялось
         _wjson(sdir(self.sid, "progress.json"), self.d)
-        self._n, self._t = 0, time.time()
-
-
-class JlBatch:
-    """Дописывать строки в jsonl пачками (одна запись на пачку, а не открытие файла на каждую строку); flush() – в конце этапа."""
-
-    def __init__(self, path, every=50):
-        self.path, self.every, self.buf = path, every, []
-
-    def add(self, obj):
-        self.buf.append(json.dumps(obj, ensure_ascii=False))
-        if len(self.buf) >= self.every:
-            self.flush()
-
-    def flush(self):
-        if not self.buf:
-            return
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as f:
-            f.write("\n".join(self.buf) + "\n")
-        self.buf = []
 
 
 class Ctl:
@@ -778,7 +653,6 @@ def stage_knn(st, rows, pg, ctl):
                 pool.append((v2[r["id"]], r, rs["name"]))
     folders = {r["folder"] for r in rows if r["folder"]}
     n = 0
-    out = JlBatch(sdir(sid, "knn.jsonl"), 100)
     M = np.array([p[0] for p in pool], dtype=np.float32) if pool else None
     for r in queries:
         if ctl.reason():
@@ -801,12 +675,8 @@ def stage_knn(st, rows, pg, ctl):
                     w[f] = w.get(f, 0) + max(float(s[i]), 0) ** 4
             tot = sum(w.values()) or 1e-9
             cands = [[f, round(x / tot, 2)] for f, x in sorted(w.items(), key=lambda kv: -kv[1])[:3]]
-        out.add({"key": r["key"], "sig": r["sig"], "neighbors": nb, "cands": cands})
+        _append(sdir(sid, "knn.jsonl"), {"key": r["key"], "sig": r["sig"], "neighbors": nb, "cands": cands})
         n += 1
-        if pg.live:
-            pg.stage_n += 1
-            pg.live(pg.stage_n)
-    out.flush()
     return n
 
 
@@ -1097,279 +967,27 @@ def _set_job(**kw):
     return j
 
 
-ERR_STATES = ("error", "convert_failed")
-DEFAULT_RATE = {"text": 1.0, "ocr": 20.0, "vision": 10.0, "embed": 0.4, "knn": 0.05, "decide": 25.0}   # секунд на единицу, пока нет своей статистики
-
-
-def human_error(msg):
-    """Ошибка модели или системы по-человечески: что случилось и что делать."""
-    m = (msg or "").lower()
-    if re.search(r"connection|refused|max retries|не отвечает|failed to establish|connect", m):
-        return "Ollama не отвечает: запустите Ollama на этом компьютере и повторите"
-    if re.search(r"timed? ?out|timeout|read timed", m):
-        return "модель думала слишком долго (таймаут): повторите, а для тяжёлых файлов выберите модель полегче"
-    if re.search(r"not found|404|no such model|pull", m) and "файл" not in m:
-        return "модель не найдена в Ollama: загрузите её (ollama pull) или выберите другую в настройках"
-    if re.search(r"cuda|out of memory|memory|oom|vram", m):
-        return "не хватило памяти видеокарты: закройте другие программы на видеокарте и повторите"
-    if "heic" in m:
-        return "формат HEIC не читается: установите pillow-heif или конвертируйте снимок"
-    if re.search(r"permission|access is denied|winerror 5|доступ", m):
-        return "нет доступа к файлу (открыт другой программой или нет прав)"
-    if re.search(r"no such file|filenotfound|не найден", m):
-        return "файл исчез или перенесён во время разбора: обновите индекс"
-    if re.search(r"password|encrypt|зашифр|защищ", m):
-        return "документ защищён паролем: прочитать его нельзя"
-    if "convert_failed" in m or "convert" in m:
-        return "не удалось преобразовать старый документ в текст (нужен LibreOffice или файл повреждён)"
-    if re.search(r"zip|badzip|corrupt|повреж|bad ", m):
-        return "файл повреждён или не открывается"
-    if re.search(r"json|schema|valid", m):
-        return "модель ответила не в нужной форме: повторите (обычно проходит со второго раза)"
-    return (msg or "неизвестная ошибка").strip()[:160]
-
-
-def pending_counts(st, rows, pg):
-    """По этапам: {этап: {total, done, pending}} для хранилища с учётом роли."""
-    sid = st["id"]
-    lv = level(st)
-    out = {}
-    docs = [r for r in rows if r["kind"] == "doc" and _eligible(r)]
-    imgs = [r for r in rows if r["kind"] == "image" and _eligible(r)]
-    t_pend = sum(1 for r in docs if not pg.get(r, "text"))
-    out["text"] = {"total": len(docs), "pending": t_pend}
-    if _settings().get("storage_ocr", True):
-        need = [r for r in docs if (pg.get(r, "text") or {}).get("st") == "needs_ocr"]
-        out["ocr"] = {"total": len(need), "pending": sum(1 for r in need if not pg.get(r, "ocr"))}
-    else:
-        out["ocr"] = {"total": 0, "pending": 0}
-    if lv == "full":
-        out["vision"] = {"total": len(imgs), "pending": sum(1 for r in imgs if not pg.get(r, "vision"))}
-    et = [r for r in rows if _eligible(r) and r["kind"] in ("doc", "image")]
-    has_text = [r for r in et if os.path.exists(_text_path(sid, r["id"])) and os.path.getsize(_text_path(sid, r["id"])) > 30]
-    out["embed"] = {"total": len(has_text), "pending": sum(1 for r in has_text if not pg.get(r, "embed"))}
-    if lv == "full":
-        cands = [r for r in rows if _decidable(st, r) and pg.get(r, "embed")]
-        out["knn"] = {"total": len(cands), "pending": sum(1 for r in cands if not _knn_done(sid, r))}
-        dq = decide_queue(st, rows, pg)
-        dec_all = [r for r in rows if _decidable(st, r) and os.path.exists(_text_path(sid, r["id"])) and os.path.getsize(_text_path(sid, r["id"])) >= MIN_TEXT]
-        out["decide"] = {"total": len(dec_all), "pending": len(dq)}
-    for v in out.values():
-        v["done"] = max(0, v["total"] - v["pending"])
-    return out
-
-
-def _rates(sid):
-    r = (_rjson(sdir(sid, "state.json"), {}).get("rates") or {})
-    return {k: (r[k]["s"] / r[k]["n"] if r.get(k) and r[k].get("n", 0) >= 3 and r[k].get("s", 0) > 0 else DEFAULT_RATE[k]) for k in DEFAULT_RATE}
-
-
-def _merge_rates(sid, secs_by_stage, units_by_stage):
-    stt = _rjson(sdir(sid, "state.json"), {})
-    rt = stt.get("rates") or {}
-    for k, secs in secs_by_stage.items():
-        n = units_by_stage.get(k) or 0
-        if k not in DEFAULT_RATE or n <= 0 or secs <= 0:
-            continue
-        x = rt.setdefault(k, {"s": 0.0, "n": 0})
-        x["s"] += secs
-        x["n"] += n
-        if x["n"] > 3000:  # старое забываем: скорость меняется (модель, нагрузка)
-            x["s"] /= 2
-            x["n"] //= 2
-    return rt
-
-
-def error_files(sid, rows=None, pg=None):
-    """Файлы, на которых что-то сломалось: [{key, rel, stage, raw, why}] – по этапам с ошибкой и последним ответам модели без решения."""
-    rows = rows if rows is not None else read_index(sid)
-    pg = pg or Progress(sid)
-    by_id = {r["id"]: r for r in rows}
-    out = []
-    for fid, stages in pg.d.items():
-        r = by_id.get(fid)
-        if not r:
-            continue
-        for stg, v in stages.items():
-            if isinstance(v, dict) and v.get("st") in ERR_STATES and v.get("sig") == r["sig"]:
-                raw = v.get("error") or v["st"]
-                out.append({"key": r["key"], "rel": r["rel"], "stage": stg, "raw": raw, "why": human_error(raw)})
-    last = {}
-    for j in _jl(sdir(sid, "decide.jsonl")):
-        last[j["key"]] = j
-    byk = {r["key"]: r for r in rows}
-    for k, j in last.items():
-        if "error" in j and k in byk:
-            out.append({"key": k, "rel": byk[k]["rel"], "stage": "decide", "raw": j["error"], "why": human_error(j["error"])})
-    return out
-
-
-def error_summary(sid, rows=None, pg=None, last=None):
-    """Ошибки по-человечески, сгруппированно: [{why, stage, count, examples}] + ошибки целого этапа последнего запуска."""
-    g = {}
-    for e in error_files(sid, rows, pg):
-        x = g.setdefault((e["why"], e["stage"]), {"why": e["why"], "stage": STAGE_TITLES.get(e["stage"], e["stage"]), "count": 0, "examples": [], "files": True})
-        x["count"] += 1
-        if len(x["examples"]) < 3:
-            x["examples"].append(e["rel"])
-    out = sorted(g.values(), key=lambda x: -x["count"])
-    for t in (last or _rjson(sdir(sid, "state.json"), {})).get("errors", [])[:5]:
-        out.append({"why": human_error(t), "stage": "последний запуск", "count": 1, "examples": [], "files": False})
-    return out
-
-
-def retry_errors(sid):
-    """«Повторить ошибочные»: у файлов с ошибкой снимается отметка этапа, и следующий запуск пробует их заново."""
-    with _lock:
-        rows = read_index(sid)
-        pg = Progress(sid)
-        by_id = {r["id"]: r for r in rows}
-        n = 0
-        for fid, stages in list(pg.d.items()):
-            r = by_id.get(fid)
-            for stg in list(stages):
-                v = stages[stg]
-                if isinstance(v, dict) and v.get("st") in ERR_STATES and (not r or v.get("sig") == r["sig"]):
-                    del stages[stg]
-                    n += 1
-        pg._n += 1
-        pg.save()
-        dec = sum(1 for e in error_files(sid, rows, pg) if e["stage"] == "decide")
-        return {"ok": True, "reset": n, "decide_retry": dec}
-
-
-def hints(s, st):
-    """Подсказки «что дальше» по состоянию хранилища (показываются на карточке в «Настройки → Хранилища»)."""
-    out = []
-    lv = s.get("level")
-    if s.get("error"):
-        out.append(("bad", "Папка недоступна: " + s["error"] + ". Подключите диск и нажмите «Проиндексировать сейчас»."))
-        return out
-    if not s.get("indexed"):
-        out.append(("warn", "Хранилище ещё не просканировано: нажмите «Проиндексировать сейчас»."))
-        return out
-    if not s.get("files"):
-        out.append(("", "В папке нет файлов. Когда они появятся, нажмите «Проиндексировать сейчас»."))
-        return out
-    if lv == "index":
-        out.append(("", "Программа видит только имена, размеры и даты. Чтобы файлы разбирались, смените роль на «разбирать постоянно» (с предложениями переносов) или «эталон»."))
-    else:
-        if s.get("errors_total"):
-            out.append(("warn", "Есть ошибки (%d): посмотрите причины и нажмите «Повторить ошибочные»." % s["errors_total"]))
-        if s.get("queue_total"):
-            eta = s.get("eta_min")
-            out.append(("", "Ждёт разбора: %d%s. Нажмите «Проиндексировать сейчас» или поставьте «хранилища» в плановую обработку." % (s["queue_total"], (", примерно %s" % fmt_minutes(eta)) if eta else "")))
-        if lv == "full" and not s.get("photo") and s.get("waiting"):
-            out.append(("ok", "Есть что проверить: %d предложений (из них уверенных от 90%%: %d). Откройте «Открыть в “Разборе”»." % (s["waiting"], s.get("waiting_sure", 0))))
-        if s.get("photo") and s.get("images") and not s.get("queue_total"):
-            out.append(("ok", "Снимки готовы: откройте «Разбор», задайте коды групп и сделайте «Сухой запуск» раскладки."))
-        if not s.get("queue_total") and not s.get("waiting") and lv == "full" and not s.get("photo"):
-            out.append(("ok", "Всё разобрано: новых предложений нет. Программа сама заметит новые файлы при следующем запуске."))
-    if s.get("sensitive"):
-        out.append(("", "Пропущено как чувствительное: %d. Если среди них нет секретов – откройте список и нажмите «Это не секрет, разбирать»." % s["sensitive"]))
-    if s.get("truncated"):
-        out.append(("warn", "Показаны не все файлы: достигнут лимит. Разделите хранилище на части."))
-    return out
-
-
-def fmt_minutes(m):
-    if m is None:
-        return ""
-    if m < 1:
-        return "меньше минуты"
-    if m < 90:
-        return "около %d мин" % round(m)
-    return "около %.1f ч" % (m / 60)
-
-
-_stc = {}
-_bg = {}
-_stc_lock = threading.Lock()
-
-
-def _fsig(path):
-    try:
-        s = os.stat(path)
-        return (s.st_mtime_ns, s.st_size)
-    except OSError:
-        return None
-
-
-def _status_sig(st):
-    sid = st["id"]
-    names = ("index.jsonl", "index.meta.json", "progress.json", "decide.jsonl", "st_decisions.jsonl", "state.json", "knn.jsonl", "images.jsonl", "sens_allow.json", "text", "emb")
-    return (st["role"], st["path"], st["name"], bool(storages.is_photo(st)), _fsig(os.path.join(DATA, "app_settings.json"))) + tuple(_fsig(sdir(sid, n)) for n in names)
-
-
-def status(sid, wait=True):
-    """Сводка по хранилищу для карточки: сколько файлов, с текстом, с эмбеддингами, решено, ждёт; очередь по этапам; последний запуск.
-    С кэшем (2.6.0): пересчитывается, только если изменились файлы данных хранилища. wait=False – для страницы: если кэш устарел, сразу
-    отдаётся прежнее значение (stale), а пересчёт идёт в фоне; на большом хранилище без кэша – заглушка loading."""
+def status(sid):
+    """Сводка по хранилищу для карточки: сколько файлов в индексе, с текстом, с эмбеддингами, решено, ждёт; очередь по этапам; последний запуск."""
     st = get_storage(sid)
     if not st:
         return {}
-    sig = _status_sig(st)
-    c = _stc.get(sid)
-    if c and c[0] == sig:
-        return c[1]
-    if not wait:
-        if c:
-            _refresh_async(sid)
-            return dict(c[1], stale=True)
-        if (index_meta(sid).get("files") or 0) > 8000:
-            _refresh_async(sid)
-            return {"id": sid, "loading": True, "level": level(st), "role": st["role"], "photo": storages.is_photo(st), "files": index_meta(sid).get("files", 0)}
-    v = _compute_status(st)
-    _stc[sid] = (sig, v)
-    return v
-
-
-def _refresh_async(sid):
-    with _stc_lock:
-        t = _bg.get(sid)
-        if t and t.is_alive():
-            return
-
-        def work():
-            try:
-                status(sid, wait=True)
-            except Exception:
-                pass
-        t = threading.Thread(target=work, daemon=True)
-        _bg[sid] = t
-        t.start()
-
-
-def invalidate_status(sid=None):
-    if sid:
-        _stc.pop(sid, None)
-    else:
-        _stc.clear()
-
-
-def _compute_status(st):
-    sid = st["id"]
     rows = read_index(sid)
     pg = Progress(sid)
     meta = index_meta(sid)
     lv = level(st)
-    last = _rjson(sdir(sid, "state.json"), {})
     s = {"id": sid, "level": lv, "role": st["role"], "photo": storages.is_photo(st), "files": len(rows), "bytes": sum(r["size"] for r in rows),
          "indexed": meta.get("scanned", ""), "sensitive": sum(1 for r in rows if r.get("sens")), "error": meta.get("error", ""),
-         "sensitive_allowed": sum(1 for r in rows if r.get("sens_ok")), "truncated": bool(meta.get("truncated")),
-         "last_index": {k: meta.get(k) for k in ("new", "changed", "moved", "removed", "seconds")}}
+         "truncated": bool(meta.get("truncated")), "last_index": {k: meta.get(k) for k in ("new", "changed", "moved", "removed", "seconds")}}
     s["junk"] = sum(1 for r in rows if r["kind"] in ("junk", "media", "other") and not r.get("sens"))
     if lv == "index":
         s["note"] = "только индекс и «Структура»: содержимое файлов не читается"
         s["queue"] = {}
-        s["queue_total"] = 0
-        s["last"] = last
-        s["hints"] = hints(s, st)
+        s["last"] = _rjson(sdir(sid, "state.json"), {})
         return s
-    pc = pending_counts(st, rows, pg)
     docs = [r for r in rows if r["kind"] == "doc" and _eligible(r)]
     imgs = [r for r in rows if r["kind"] == "image" and _eligible(r)]
-    text_ok = 0
+    text_ok = nz = 0
     for r in rows:
         if not _eligible(r) or r["kind"] not in ("doc", "image"):
             continue
@@ -1377,38 +995,32 @@ def _compute_status(st):
         if os.path.exists(tp) and os.path.getsize(tp) >= MIN_TEXT:
             text_ok += 1
     emb_done = sum(1 for r in rows if _eligible(r) and pg.get(r, "embed"))
+    t_pending = sum(1 for r in docs if not pg.get(r, "text"))
+    ocr_pending = sum(1 for r in docs if (pg.get(r, "text") or {}).get("st") == "needs_ocr" and not pg.get(r, "ocr")) if _settings().get("storage_ocr", True) else 0
+    v_pending = sum(1 for r in imgs if not pg.get(r, "vision"))
+    e_pending = sum(1 for r in rows if _eligible(r) and r["kind"] in ("doc", "image") and not pg.get(r, "embed")
+                    and os.path.exists(_text_path(sid, r["id"])) and os.path.getsize(_text_path(sid, r["id"])) > 30)
     s.update(with_text=text_ok, with_emb=emb_done, images=len(imgs), docs=len(docs))
-    queue = {k: pc[k]["pending"] for k in ("text", "ocr", "vision", "embed", "decide") if k in pc}
     if lv == "full":
+        dq = decide_queue(st, rows, pg)
         props = proposals(sid)
         cnt = {k: sum(1 for p in props if p["state"] == k) for k in ("ждёт", "принято", "отклонено", "на месте")}
         s.update(decided=len(props), waiting=cnt["ждёт"], accepted=cnt["принято"], rejected=cnt["отклонено"], in_place=cnt["на месте"],
-                 waiting_sure=sum(1 for p in props if p["state"] == "ждёт" and (p.get("pct") or 0) >= 90))
-        s["queue"] = queue
+                 queue={"text": t_pending, "ocr": ocr_pending, "vision": v_pending, "embed": e_pending, "decide": len(dq)})
+        s["queue_total"] = sum(s["queue"].values())
     else:
-        queue.pop("decide", None)
-        queue.pop("vision", None)
-        s["queue"] = queue
+        s["queue"] = {"text": t_pending, "ocr": ocr_pending, "embed": e_pending}
+        s["queue_total"] = sum(s["queue"].values())
         s["note"] = "эталон: образец для «похожих», сам не разбирается и не переносится"
-    s["queue_total"] = sum(s["queue"].values())
-    order = [x for x in STAGES if x in pc]
-    s["stages"] = [{"id": x, "title": STAGE_TITLES[x], **pc[x]} for x in order if x != "knn" or lv == "full"]
-    rate = _rates(sid)
-    s["eta_min"] = round(sum(pc[k]["pending"] * rate[k] for k in pc if k in rate and (k != "decide" or lv == "full")) / 60, 1) if s["queue_total"] else 0
-    s["eta_known"] = all((last.get("rates") or {}).get(k, {}).get("n", 0) >= 3 for k in pc if pc[k]["pending"] and k in DEFAULT_RATE)
-    errs = error_summary(sid, rows, pg, last)
-    s["errors"] = errs
-    s["errors_total"] = sum(e["count"] for e in errs if e.get("files"))
-    s["last"] = {k: v for k, v in last.items() if k != "rates"}
-    s["hints"] = hints(s, st)
+    s["last"] = _rjson(sdir(sid, "state.json"), {})
     return s
 
 
-def all_status(wait=True):
+def all_status():
     out = {}
     for st in storages.load():
         try:
-            out[st["id"]] = status(st["id"], wait)
+            out[st["id"]] = status(st["id"])
         except Exception as e:  # сводка не должна ломать страницу
             out[st["id"]] = {"error": "%s: %s" % (type(e).__name__, e)}
     return out
@@ -1428,7 +1040,7 @@ def run_storage(st, ctl, stages=None, log=print):
     """Все этапы одного хранилища; возвращает {этап: сколько обработано, "stop": причина}."""
     sid = st["id"]
     stages = [s for s in (stages or plan_stages(st)) if s in plan_stages(st)]
-    res = {"stages": {}, "stop": "", "secs": {}}
+    res = {"stages": {}, "stop": ""}
     t0 = time.time()
     pg = None
     for stg in stages:
@@ -1436,8 +1048,7 @@ def run_storage(st, ctl, stages=None, log=print):
         if why:
             res["stop"] = why
             break
-        ts = time.time()
-        _set_job(stage=stg, storage=st["name"], sid=sid, stage_done=0, stage_total=0)
+        _set_job(stage=stg, storage=st["name"], sid=sid)
         log("%s: этап «%s»" % (st["name"], STAGE_TITLES[stg]))
         try:
             if stg == "index":
@@ -1447,40 +1058,22 @@ def run_storage(st, ctl, stages=None, log=print):
                 if meta.get("error"):
                     res["stop"] = meta["error"]
                     break
-                _set_job(stage_done=meta.get("files", 0), stage_total=meta.get("files", 0))
                 continue
             rows = read_index(sid)
             pg = pg or Progress(sid)
-            pg.begin_stage()
-            total = pending_counts(st, rows, pg).get(stg, {}).get("pending", 0)
-            _set_job(stage_total=total)
-            last_t = [0.0]
-
-            def live(n, _t=last_t, _total=total):
-                if time.time() - _t[0] >= 3:  # состояние для экрана – не чаще раза в 3 секунды
-                    _t[0] = time.time()
-                    _set_job(stage_done=n, stage_total=_total)
-            pg.live = live
             fn = {"text": stage_text, "ocr": stage_ocr, "vision": stage_vision, "embed": stage_embed, "knn": stage_knn, "decide": stage_decide}[stg]
             res["stages"][stg] = fn(st, rows, pg, ctl)
-            pg.live = None
-            pg.save()
         except Exception as e:
             res["stages"][stg] = -1
             res.setdefault("errors", []).append("%s: %s: %s" % (STAGE_TITLES[stg], type(e).__name__, e))
             log("ошибка этапа %s: %s" % (stg, e))
             if stg in ("embed", "decide", "vision", "ocr", "knn"):
                 break  # модель не отвечает – остальные этапы, зависящие от неё, бессмысленны
-        finally:
-            res["secs"][stg] = time.time() - ts
     if pg:
-        pg.live = None
         pg.save()
     res["seconds"] = round(time.time() - t0, 1)
-    st_ = {"last_run": now_iso(), "seconds": res["seconds"], "processed": res["stages"], "stop": res["stop"], "errors": res.get("errors", []),
-           "rates": _merge_rates(sid, res["secs"], {k: v for k, v in res["stages"].items() if isinstance(v, int) and v > 0})}
+    st_ = {"last_run": now_iso(), "seconds": res["seconds"], "processed": res["stages"], "stop": res["stop"], "errors": res.get("errors", [])}
     _wjson(sdir(sid, "state.json"), st_)
-    invalidate_status(sid)
     return res
 
 

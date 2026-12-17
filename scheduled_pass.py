@@ -30,14 +30,11 @@ TASK_NAME = "Arhivarius scheduled pass"
 OUT_NAME = "decide_sched"          # DATA/decide_sched.jsonl
 DEFAULT_MODEL = "gemma4:26b-a4b"
 PRIORITIES = ("проблемные сначала", "новые сначала", "старые сначала")
-MODES = {"files": "по файлам", "links": "по связям", "both": "оба", "storages": "хранилища", "combo": "сочетание"}   # прежний «режим» (теперь выводится из parts)
-PARTS = ("links", "files", "storages")      # что делает запуск (2.6.0: любые сочетания); порядок = порядок выполнения
-PART_TITLES = {"files": "по файлам", "links": "по связям", "storages": "хранилища"}
-LINK_SHARE = 0.25                           # доля времени «по связям», когда она идёт вместе с другими частями (как «оба» в 2.4.0)
+MODES = {"files": "по файлам", "links": "по связям", "both": "оба", "storages": "хранилища"}   # что делает плановый запуск
 SKIPPED = "пропущено пользователем"
 DEFAULTS = {"enabled": False, "folder": "", "budget_minutes": 90, "start_time": "02:00", "every_days": 1,
             "redo_after_days": 0, "redo_on_new_rules": False, "model": "", "priority": PRIORITIES[0],
-            "mode": "files", "skip_until": "", "storage_ids": [], "parts": []}
+            "mode": "files", "skip_until": "", "storage_ids": []}
 LIMITS = {"budget_minutes": (5, 720), "every_days": (0, 14), "redo_after_days": (0, 3650)}
 UNSORTED = re.compile(r"разобрать|перенести|неразобр", re.I)  # как в step8_decide
 SOFT_WORDS = ("без цитаты", "не подтвержд")                    # мягкие замечания (как в compare_server): не считаются проблемой
@@ -49,23 +46,6 @@ GRACE_SEC = 600           # сколько ждать завершения по�
 BELOW_NORMAL = 0x00004000
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0)
-
-
-def parts_from_mode(mode):
-    return {"files": ["files"], "links": ["links"], "both": ["links", "files"], "storages": ["storages"]}.get(mode, ["files"])
-
-
-def mode_of(parts):
-    """Прежнее название режима для сочетания частей (для старых записей и API)."""
-    ps = set(parts)
-    return {frozenset(["files"]): "files", frozenset(["links"]): "links", frozenset(["storages"]): "storages",
-            frozenset(["files", "links"]): "both"}.get(frozenset(ps), "combo")
-
-
-def parts_of(cfg):
-    """Выбранные части запуска по порядку выполнения: «по связям» → «по файлам» → «хранилища». Старое поле mode понимается как раньше."""
-    raw = [x for x in PARTS if x in (cfg.get("parts") or [])]
-    return raw or parts_from_mode(cfg.get("mode", "files"))
 
 
 def p(*parts):
@@ -179,10 +159,6 @@ def validate(j, base=None):
             if v not in MODES:
                 raise ValueError("режим задания: «по файлам», «по связям», «оба» или «хранилища»")
             s[k] = v
-            if v != "combo":
-                s["parts"] = parts_from_mode(v)
-        elif k == "parts":
-            pass  # разбирается ниже, после mode: если пришли оба, главнее parts
         elif k == "storage_ids":  # какие хранилища разбирать и в каком порядке (режим «хранилища»); пусто – все с ролью «разбирать постоянно» и «эталон»
             if not isinstance(v, (list, tuple)):
                 raise ValueError("хранилища для плановой обработки: нужен список")
@@ -211,20 +187,6 @@ def validate(j, base=None):
             s[k] = v
         elif k == "folder":
             s[k] = normalize_folder(v) if str(v or "").strip() else ""
-    if isinstance((j or {}).get("parts"), (list, tuple)) or "parts" in (j or {}):
-        v = (j or {}).get("parts")
-        if not isinstance(v, (list, tuple)):
-            raise ValueError("части запуска: нужен список")
-        bad = [x for x in v if x not in PARTS]
-        if bad:
-            raise ValueError("части запуска: «по файлам», «по связям», «хранилища» (получено: %s)" % ", ".join(map(str, bad)))
-        ps = [x for x in PARTS if x in v]
-        if not ps:
-            raise ValueError("отметьте хотя бы одну часть запуска: «по файлам», «по связям» или «хранилища»")
-        s["parts"] = ps
-        s["mode"] = mode_of(ps)
-    elif s.get("parts"):
-        s["parts"] = [x for x in PARTS if x in s["parts"]] or parts_from_mode(s["mode"])
     return s
 
 
@@ -242,8 +204,6 @@ def load_schedule(now=None):
             s.update(validate({k: v}, s) if k in DEFAULTS else {})
         except ValueError:
             pass
-    s["parts"] = parts_of(s)
-    s["mode"] = mode_of(s["parts"])
     s["folder"] = s["folder"] or main_root()
     if s["skip_until"] and s["skip_until"] < today(now):
         s["skip_until"] = ""
@@ -436,33 +396,16 @@ def storage_ids(cfg=None):
     return ids or list(have)
 
 
-def _storages_queue(cfg):
-    import storage_ai as SA
-    ids = storage_ids(cfg)
-    per = {i: SA.status(i).get("queue_total", 0) for i in ids}
-    return ids, per, sum(per.values())
-
-
 def build_queue(cfg=None, now=None, rows=None):
-    """Очередь ключей по настройкам. Возвращает {"keys": [...], "items": [...], counts…}; дублей нет, решённое человеком исключено.
-    С 2.6.0 для сочетания «по файлам» + «хранилища» total = файлы + единицы работы хранилищ, раздельно – parts_queue."""
+    """Очередь ключей по настройкам. Возвращает {"keys": [...], "items": [...], counts…}; дублей нет, решённое человеком исключено."""
     cfg = cfg or load_schedule()
-    parts = parts_of(cfg)
-    if parts == ["storages"]:  # 2.5.0: очередь – единицы работы по хранилищам (текст, картинки, эмбеддинги, решения), не файлы Диска
+    if cfg.get("mode") == "storages":  # 2.5.0: очередь – единицы работы по хранилищам (текст, картинки, эмбеддинги, решения), не файлы Диска
         import storage_ai as SA
-        ids, per, tot = _storages_queue(cfg)
+        ids = storage_ids(cfg)
+        per = {i: SA.status(i).get("queue_total", 0) for i in ids}
+        tot = sum(per.values())
         return {"keys": [], "items": [], "total": tot, "new": tot, "flagged": 0, "old": 0, "human_skipped": 0, "rules_ver": rules_version(),
-                "folder": "хранилища: " + ", ".join((SA.get_storage(i) or {}).get("name", i) for i in ids), "storages": per,
-                "parts_queue": {"storages": tot}}
-    if "storages" in parts:  # сочетание: очередь файлов Диска + очередь хранилищ
-        import storage_ai as SA
-        if "files" in parts:
-            q = build_queue(dict(cfg, parts=["files"], mode="files"), now, rows)
-        else:
-            q = {"keys": [], "items": [], "total": 0, "new": 0, "flagged": 0, "old": 0, "human_skipped": 0, "rules_ver": rules_version(), "folder": cfg["folder"] or main_root()}
-        ids, per, tot = _storages_queue(cfg)
-        return dict(q, storages=per, files_total=q["total"], storages_total=tot, total=q["total"] + tot,
-                    parts_queue={"files": q["total"], "storages": tot})
+                "folder": "хранилища: " + ", ".join((SA.get_storage(i) or {}).get("name", i) for i in ids), "storages": per}
     now = now or datetime.datetime.now()
     cur = rules_version()
     folder = _norm(cfg["folder"] or main_root())
@@ -538,8 +481,7 @@ def build_queue(cfg=None, now=None, rows=None):
     order = sorted(items.values(), key=sk)
     cnt = {c: sum(1 for it in order if it["main"] == c) for c in ("new", "flagged", "old")}
     return {"keys": [it["key"] for it in order], "items": order, "total": len(order), "new": cnt["new"], "flagged": cnt["flagged"],
-            "old": cnt["old"], "human_skipped": skipped_human, "rules_ver": cur, "folder": cfg["folder"] or main_root(),
-            "parts_queue": {"files": len(order)}}
+            "old": cnt["old"], "human_skipped": skipped_human, "rules_ver": cur, "folder": cfg["folder"] or main_root()}
 
 
 def _inv(s):
@@ -566,93 +508,12 @@ def sec_per_file():
     return float(DEFAULT_SEC_PER_FILE), "примерно: данных о скорости пока нет"
 
 
-def storages_work(cfg):
-    """(оценка секунд работы по выбранным хранилищам, единиц работы, секунд на единицу) – по статистике самих хранилищ."""
-    import storage_ai as SA
-    sec = units = 0
-    for i in storage_ids(cfg):
-        s_ = SA.status(i)
-        sec += (s_.get("eta_min") or 0) * 60
-        units += s_.get("queue_total", 0)
-    return sec, units, (sec / units if units else 0)
-
-
-def split_budget(parts, budget, work=None):
-    """Как делится время запуска между выбранными частями: {часть: минут}.
-    «По связям» (считается на процессоре) – четверть времени, если идёт вместе с другими; остальное – между «по файлам» и «хранилища»:
-    поровну, но если одной части для всей её очереди нужно меньше, остаток достаётся другой. work – {часть: оценка секунд работы}
-    (None или нет ключа – неизвестно; 0 – делать нечего, время не выделяется). Во время запуска остаток времени делится заново
-    по тем же долям, поэтому всё, что часть не использовала, достаётся следующим."""
-    parts = [x for x in PARTS if x in parts]
-    work = work or {}
-    if len(parts) <= 1:
-        return {x: float(budget) for x in parts}
-    out, rest = {}, float(budget)
-    if "links" in parts:
-        out["links"] = round(max(1.0, budget * LINK_SHARE), 1)
-        rest -= out["links"]
-    gpu = [x for x in parts if x != "links"]
-    if len(gpu) == 1:
-        out[gpu[0]] = round(rest, 1)
-        return out
-    a, b = gpu
-    wa, wb = work.get(a), work.get(b)
-    fair = rest / 2
-    need = lambda w: None if w is None else w / 60 + (STARTUP_SEC / 60 if w else 0)
-    na, nb = need(wa), need(wb)
-    if na == 0 and nb == 0:
-        out[a] = out[b] = round(rest / 2, 1)
-    elif na == 0:
-        out[a], out[b] = 0.0, round(rest, 1)
-    elif nb == 0:
-        out[a], out[b] = round(rest, 1), 0.0
-    elif na is not None and na < fair:
-        out[a], out[b] = round(na, 1), round(rest - na, 1)
-    elif nb is not None and nb < fair:
-        out[b], out[a] = round(nb, 1), round(rest - nb, 1)
-    else:
-        out[a] = out[b] = round(fair, 1)
-    return out
-
-
-def estimate(q, budget_minutes, cfg=None):
-    """Сколько успеет за бюджет. Для одной части – как раньше (fits, minutes_needed…); для сочетания добавляется parts: по каждой части доля времени,
-    очередь и «успеет около K»; общий fits – сумма."""
+def estimate(q, budget_minutes):
     spf, src = sec_per_file()
     fits = max(0, int((budget_minutes * 60 - STARTUP_SEC) / spf)) if spf else 0
     need = q["total"] * spf / 60
-    e = {"sec_per_file": round(spf, 1), "speed_source": src, "fits": min(fits, q["total"]), "minutes_needed": round(need),
-         "runs_needed": (int(q["total"] / fits) + (q["total"] % fits > 0)) if fits else None}
-    parts = parts_of(cfg) if cfg else ["files"]
-    if len(parts) <= 1 and parts != ["storages"]:
-        return e
-    pq = q.get("parts_queue") or {}
-    work, info = {}, {}
-    if "files" in parts:
-        work["files"] = (pq.get("files") or 0) * spf
-    st_units = st_spu = 0
-    if "storages" in parts:
-        sw, st_units, st_spu = storages_work(cfg)
-        work["storages"] = sw
-    split = split_budget(parts, budget_minutes, work)
-    out, total_fits, total_need = [], 0, 0.0
-    for part in [x for x in PARTS if x in parts]:
-        mins = split.get(part, 0.0)
-        row = {"id": part, "title": PART_TITLES[part], "minutes": mins, "queue": None, "fits": None, "unit": ""}
-        if part == "files":
-            row.update(queue=pq.get("files", 0), unit="файлов", fits=min(pq.get("files", 0), max(0, int((mins * 60 - STARTUP_SEC) / spf))) if mins and spf else 0)
-            total_need += work["files"] / 60
-        elif part == "storages":
-            row.update(queue=st_units, unit="единиц работы (этапов по файлам)",
-                       fits=min(st_units, int(mins * 60 / st_spu)) if mins and st_spu else (st_units if mins and not st_spu else 0))
-            total_need += work["storages"] / 60
-        else:
-            row.update(unit="считается на процессоре, без модели")
-        if row["fits"]:
-            total_fits += row["fits"]
-        out.append(row)
-    e.update(parts=out, fits=total_fits, minutes_needed=round(total_need), split=split)
-    return e
+    return {"sec_per_file": round(spf, 1), "speed_source": src, "fits": min(fits, q["total"]), "minutes_needed": round(need),
+            "runs_needed": (int(q["total"] / fits) + (q["total"] % fits > 0)) if fits else None}
 
 
 # ---------- занятость и процессы ----------
@@ -818,7 +679,7 @@ def run(minutes=None, manual=False, folder=None, dry_run=False, out=None):
     if not manual and skip_active(cfg):  # «Пропустить сегодня»: расписание остаётся включённым, этот запуск не состоится
         res = {"running": False, "reason": SKIPPED, "note": "вы попросили пропустить запуск %s; следующий – по расписанию" % cfg["skip_until"],
                "started": now_iso(), "finished": now_iso(), "manual": False, "processed": 0, "folder": cfg["folder"], "budget_minutes": budget,
-               "mode": cfg["mode"], "parts": parts_of(cfg)}
+               "mode": cfg["mode"]}
         write_state(**res)
         log("пропущено пользователем (до %s)" % cfg["skip_until"])
         return res
@@ -826,7 +687,7 @@ def run(minutes=None, manual=False, folder=None, dry_run=False, out=None):
     if pid:
         return {"reason": "занято", "note": "плановая обработка уже идёт (процесс %d)" % pid}
     # по связям считается на процессоре (numpy), видеокарта не нужна: занятость модели такой запуск не останавливает
-    why = busy_reason() if parts_of(cfg) != ["links"] else ""
+    why = busy_reason() if cfg.get("mode", "files") != "links" else ""
     if why:
         res = {"running": False, "reason": "занято", "note": why, "finished": now_iso(), "started": now_iso(), "manual": manual,
                "processed": 0, "folder": cfg["folder"], "budget_minutes": budget}
@@ -871,48 +732,40 @@ def _run_locked(cfg, budget, manual, t_start):
     except OSError:
         pass
     lower_priority()
-    parts = parts_of(cfg)
+    mode = cfg.get("mode", "files")
     _regen_structure()  # файл «Структура для ИИ» обновляется при каждом запуске обработки
-    if len(parts) > 1:
-        return _run_multi(cfg, budget, manual, t_start, parts)
-    mode = parts[0]
     if mode == "storages":
         return _run_storages(cfg, budget, manual, t_start)
-    if mode == "links":
+    links = None
+    if mode in ("links", "both"):
         write_state(running=True, pid=os.getpid(), started=now_iso(t_start), finished="", manual=manual, folder=cfg["folder"],
-                    budget_minutes=budget, queue_total=0, processed=0, queue_left=0, reason="", note="идёт разбор по связям", mode=mode, parts=parts)
-        links = _run_links(cfg, t_start, budget)
-        secs = int(time.time() - t_start)
-        if os.path.exists(stop_flag()):
-            reason = "остановлено вручную"
-        elif not links.get("ok"):
-            reason = "ошибка" if not links.get("need") else "нечего разбирать"
-        else:
-            reason = "готово"
-        hist = (read_state().get("history") or [])[-29:]
-        res = {"running": False, "reason": reason, "note": links.get("note") or "", "started": now_iso(t_start), "finished": now_iso(),
-               "manual": manual, "folder": cfg["folder"], "budget_minutes": budget, "processed": 0, "queue_total": 0, "queue_left": 0,
-               "seconds": secs, "mode": mode, "parts": parts, "links": links, "history": hist, "pid": 0}
-        write_state(**res)
-        return res
-    return _run_files(cfg, budget, manual, t_start, deadline=t_start + budget * 60, links=None, mode=mode)
-
-
-def _run_files(cfg, budget, manual, t_start, deadline, links=None, mode="files", final=True, done_before=0):
-    """Разбор файлов Диска моделью (step8_decide.py) до deadline. final=False – часть сочетания: итог в состояние не пишется,
-    возвращается словарь {reason, note, processed, left}; done_before – сколько уже сделали предыдущие части (для счётчика на экране)."""
-    q = build_queue(dict(cfg, parts=["files"], mode="files"))
+                    budget_minutes=budget, queue_total=0, processed=0, queue_left=0, reason="", note="идёт разбор по связям", mode=mode)
+        links = _run_links(cfg, t_start, budget if mode == "links" else max(1, budget * 0.25))
+        if mode == "links":
+            secs = int(time.time() - t_start)
+            if os.path.exists(stop_flag()):
+                reason = "остановлено вручную"
+            elif not links.get("ok"):
+                reason = "ошибка" if not links.get("need") else "нечего разбирать"
+            else:
+                reason = "готово"
+            hist = (read_state().get("history") or [])[-29:]
+            res = {"running": False, "reason": reason, "note": links.get("note") or "", "started": now_iso(t_start), "finished": now_iso(),
+                   "manual": manual, "folder": cfg["folder"], "budget_minutes": budget, "processed": 0, "queue_total": 0, "queue_left": 0,
+                   "seconds": secs, "mode": mode, "links": links, "history": hist, "pid": 0}
+            write_state(**res)
+            return res
+    q = build_queue(cfg)
     base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q["folder"],
             "budget_minutes": budget, "queue_total": q["total"], "processed": 0, "queue_left": q["total"], "reason": "", "note": "",
-            "model": model_name(cfg), "mode": mode, "parts": parts_of(cfg), "links": links}
+            "model": model_name(cfg), "mode": mode, "links": links}
     if not q["keys"]:
         res = dict(base, running=False, reason="очередь пуста", note="в выбранной папке нечего обрабатывать", finished=now_iso(), seconds=0)
-        if final:
-            write_state(**res)
-            log("очередь пуста")
+        write_state(**res)
+        log("очередь пуста")
         return res
-    if final:
-        write_state(**base)
+    write_state(**base)
+    deadline = t_start + budget * 60
     fd, kf = tempfile.mkstemp(prefix="sched_", suffix=".txt", dir=DATA)
     os.write(fd, "".join(k + "\n" for k in q["keys"]).encode("utf-8"))
     os.close(fd)
@@ -928,8 +781,7 @@ def _run_files(cfg, budget, manual, t_start, deadline, links=None, mode="files",
             proc = subprocess.Popen(cmd, cwd=HERE, env=env, stdout=lf, stderr=subprocess.STDOUT, creationflags=NOWIN | BELOW_NORMAL)
             while proc.poll() is None:
                 time.sleep(5)
-                n_ok = _count_ok_since(off)
-                write_state(processed=done_before + n_ok, queue_left=max(0, q["total"] - n_ok))
+                write_state(processed=_count_ok_since(off), queue_left=max(0, q["total"] - _count_ok_since(off)))
                 late = time.time() - deadline
                 if (late > GRACE_SEC) or (os.path.exists(stop_flag()) and time.time() - os.path.getmtime(stop_flag()) > GRACE_SEC):
                     proc.terminate()  # последний файл завис: прерываем свой же процесс (запись по файлам целая)
@@ -965,9 +817,7 @@ def _run_files(cfg, budget, manual, t_start, deadline, links=None, mode="files",
         reason = "очередь пуста"
     unload_models()
     secs = int(time.time() - t_start)
-    left = build_queue(dict(cfg, parts=["files"], mode="files"))["total"]
-    if not final:
-        return {"reason": reason, "note": note, "processed": done, "left": left, "seconds": secs, "queue_total": q["total"]}
+    left = build_queue(cfg)["total"]
     hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done, "manual": bool(manual)}]
     res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=left,
                sec_per_file=round(secs / done, 1) if done else None, history=hist)
@@ -976,26 +826,22 @@ def _run_files(cfg, budget, manual, t_start, deadline, links=None, mode="files",
     return res
 
 
-def _run_storages(cfg, budget, manual, t_start, deadline=None, final=True, done_before=0):
-    """Плановый разбор хранилищ (storage_ai.py) в этом же процессе: по порядку из storage_ids, в пределах бюджета времени; остановка – файл-флаг.
-    final=False – часть сочетания (итог в состояние не пишется)."""
+def _run_storages(cfg, budget, manual, t_start):
+    """Плановый разбор хранилищ (storage_ai.py) в этом же процессе: по порядку из storage_ids, в пределах бюджета времени; остановка – файл-флаг."""
     import storage_ai as SA
     ids = storage_ids(cfg)
-    q0 = build_queue(dict(cfg, parts=["storages"], mode="storages"))
-    deadline = deadline or t_start + budget * 60
+    q0 = build_queue(cfg)
     base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q0["folder"],
             "budget_minutes": budget, "queue_total": q0["total"], "processed": 0, "queue_left": q0["total"], "reason": "", "note": "идёт разбор хранилищ",
-            "model": SA.text_model(), "mode": "storages", "parts": parts_of(cfg), "links": None, "storages": q0.get("storages", {})}
+            "model": SA.text_model(), "mode": "storages", "links": None, "storages": q0.get("storages", {})}
     if not ids:
         res = dict(base, running=False, reason="очередь пуста", note="нет хранилищ с ролью «разбирать постоянно» или «эталон»", finished=now_iso(), seconds=0)
-        if final:
-            write_state(**res)
+        write_state(**res)
         return res
-    if final:
-        write_state(**base)
+    write_state(**base)
     log("старт хранилищ: %s, бюджет %d мин" % (", ".join(ids), budget))
     unload_models()
-    r = SA.run(ids, deadline=deadline, stop_file=stop_flag(), manual=manual, log=log)
+    r = SA.run(ids, deadline=t_start + budget * 60, stop_file=stop_flag(), manual=manual, log=log)
     unload_models()
     done = 0
     errs = []
@@ -1013,91 +859,12 @@ def _run_storages(cfg, budget, manual, t_start, deadline=None, final=True, done_
     else:
         reason, note = "очередь пуста", ""
     secs = int(time.time() - t_start)
-    left = build_queue(dict(cfg, parts=["storages"], mode="storages"))
-    if not final:
-        return {"reason": reason, "note": note, "processed": done, "left": left["total"], "seconds": secs, "queue_total": q0["total"], "storages": left.get("storages", {})}
+    left = build_queue(cfg)
     hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done, "manual": bool(manual), "mode": "storages"}]
     res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=left["total"],
                storages=left.get("storages", {}), history=hist)
     write_state(**res)
     log("итог хранилищ: %s, обработано %d, осталось %d, %d с" % (reason, done, left["total"], secs))
-    return res
-
-
-def _run_multi(cfg, budget, manual, t_start, parts):
-    """Сочетание частей в одном запуске (2.6.0): «по связям» → «по файлам» → «хранилища». Время делится по split_budget; пока идёт запуск, остаток
-    времени делится заново по тем же долям между оставшимися частями, поэтому неиспользованное достаётся следующим. Лимит времени, «Остановить»
-    и «Пропустить сегодня» действуют на весь запуск."""
-    t_end = t_start + budget * 60
-    q = build_queue(cfg)
-    pq = q.get("parts_queue") or {}
-    work = {}
-    spf = sec_per_file()[0]
-    if "files" in parts:
-        work["files"] = pq.get("files", 0) * spf
-    if "storages" in parts:
-        work["storages"] = storages_work(cfg)[0]
-    split = split_budget(parts, budget, work)
-    order = [x for x in PARTS if x in parts]
-    base = {"running": True, "pid": os.getpid(), "started": now_iso(t_start), "finished": "", "manual": manual, "folder": q["folder"], "budget_minutes": budget,
-            "queue_total": q["total"], "processed": 0, "queue_left": q["total"], "reason": "", "note": "идёт запуск: " + " + ".join(PART_TITLES[x] for x in order),
-            "model": model_name(cfg), "mode": mode_of(parts), "parts": order, "split": split, "part_results": {}, "links": None, "storages": q.get("storages", {})}
-    write_state(**base)
-    log("старт сочетания %s: бюджет %d мин, доли %s" % ("+".join(order), budget, split))
-    results, done, stop = {}, 0, ""
-    gpu_first = True
-    for i, part in enumerate(order):
-        if os.path.exists(stop_flag()):
-            stop = "остановлено вручную"
-            break
-        now = time.time()
-        rem = t_end - now
-        if rem < 60:
-            stop = "время вышло"
-            break
-        remaining = order[i:]
-        wsum = sum(max(split.get(x, 0), 0.01) for x in remaining)
-        frac = max(split.get(part, 0), 0.01) / wsum
-        if split.get(part, 0) == 0 and part != "links":
-            results[part] = {"reason": "очередь пуста", "note": "делать нечего", "processed": 0}
-            continue
-        dl = t_end if part == remaining[-1] else now + rem * frac
-        write_state(note="идёт: " + PART_TITLES[part], current_part=part, part_deadline=now_iso(dl))
-        if part == "links":
-            r = _run_links(cfg, now, max(1.0, (dl - now) / 60))
-            results[part] = {"reason": "готово" if r.get("ok") else ("нечего разбирать" if r.get("need") else "ошибка"), "note": r.get("note") or "", "processed": r.get("files") or 0, "detail": r}
-            write_state(links=r)
-        elif part == "files":
-            r = _run_files(cfg, budget, manual, t_start, deadline=dl, final=False, done_before=done)
-            results[part] = r
-            done += r.get("processed", 0)
-        else:
-            r = _run_storages(cfg, budget, manual, t_start, deadline=dl, final=False, done_before=done)
-            results[part] = r
-            done += r.get("processed", 0)
-        write_state(processed=done, part_results={k: {x: v for x, v in y.items() if x != "detail"} for k, y in results.items()})
-        if os.path.exists(stop_flag()):
-            stop = "остановлено вручную"
-            break
-    q2 = build_queue(cfg)
-    reasons = {k: v.get("reason") for k, v in results.items()}
-    errs = [PART_TITLES[k] + ": " + (v.get("note") or "ошибка") for k, v in results.items() if v.get("reason") in ("ошибка", "занято")]
-    if stop == "остановлено вручную":
-        reason = stop
-    elif errs:
-        reason = "ошибка"
-    elif stop == "время вышло" or any(v == "время вышло" for v in reasons.values()) or time.time() >= t_end:
-        reason = "время вышло"
-    else:
-        reason = "очередь пуста" if any(k != "links" for k in results) else "готово"
-    note = "; ".join(errs)[:300] or " · ".join("%s: %s" % (PART_TITLES[k], (v.get("reason") or "")) for k, v in results.items())[:300]
-    secs = int(time.time() - t_start)
-    hist = (read_state().get("history") or [])[-29:] + [{"start": base["started"], "seconds": secs, "processed": done, "manual": bool(manual), "mode": mode_of(parts)}]
-    res = dict(base, running=False, reason=reason, note=note, finished=now_iso(), seconds=secs, processed=done, queue_left=q2["total"],
-               storages=q2.get("storages", {}), part_results={k: {x: v for x, v in y.items() if x != "detail"} for k, y in results.items()}, history=hist, pid=0)
-    res["current_part"] = ""
-    write_state(**res)
-    log("итог сочетания: %s, обработано %d, осталось %d, %d с (%s)" % (reason, done, q2["total"], secs, note))
     return res
 
 
@@ -1114,7 +881,7 @@ def start_background(minutes=None, folder=None):
         return {"ok": False, "error": "плановая обработка уже идёт"}
     if os.environ.get("ARH_NO_WORKER") == "1":
         return {"ok": True, "simulated": True, "note": "песочница: модель не запускается", "minutes": minutes}
-    why = busy_reason() if parts_of(cfg) != ["links"] else ""
+    why = busy_reason() if cfg.get("mode", "files") != "links" else ""
     if why:
         return {"ok": False, "error": "сейчас нельзя: " + why}
     args = launch_args("run", "--manual", "--minutes", str(minutes), *(["--folder", folder] if folder else []))
@@ -1128,11 +895,11 @@ def start_background(minutes=None, folder=None):
 def dry_report(cfg, budget, out=None):
     out = out or sys.stdout
     q = build_queue(cfg)
-    e = estimate(q, budget, cfg)
+    e = estimate(q, budget)
     why = busy_reason()
     w = lambda s="": print(s, file=out)
     w("Плановая обработка: сухой режим, ничего не запускается")
-    w("Папка: %s  |  порядок: %s  |  модель: %s  |  части: %s" % (q["folder"], cfg["priority"], model_name(cfg), ", ".join(PART_TITLES[x] for x in parts_of(cfg))))
+    w("Папка: %s  |  порядок: %s  |  модель: %s" % (q["folder"], cfg["priority"], model_name(cfg)))
     w("Редакция правил: %s  |  повтор по давности: %s  |  повтор по новым правилам: %s" % (
         q["rules_ver"] or "—", ("%d дн." % cfg["redo_after_days"]) if cfg["redo_after_days"] else "выкл", "да" if cfg["redo_on_new_rules"] else "нет"))
     w("В очереди: %d файлов (ещё не разобрано %d, с замечаниями %d, к повтору %d); решено человеком и пропущено: %d" % (
@@ -1140,8 +907,6 @@ def dry_report(cfg, budget, out=None):
     w("Скорость: %s с/файл (%s)" % (e["sec_per_file"], e["speed_source"]))
     w("За %d мин успеет около %d файлов; на всю очередь нужно около %d мин%s" % (
         budget, e["fits"], e["minutes_needed"], (", то есть %d запусков" % e["runs_needed"]) if e["runs_needed"] else ""))
-    if e.get("parts"):
-        w("Части запуска и деление времени: " + "; ".join("%s – %s мин%s" % (x["title"], x["minutes"], (", успеет около %d из %d" % (x["fits"], x["queue"])) if x["queue"] is not None else "") for x in e["parts"]))
     w("Сейчас: " + ("занято – " + why if why else "свободно"))
     for it in q["items"][:10]:
         w("  · %s  [%s]  %s" % (it["name"], it["main"], "; ".join(it["reasons"])[:100]))

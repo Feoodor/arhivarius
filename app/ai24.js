@@ -80,13 +80,15 @@ async function aiPackReject(id){
 function v_structure(){
   const T=S.st;
   let h=`<div class="top"><div><h1>Структура, которую видит ИИ</h1><p class="sub">Дерево папок так, как его получает модель при разборе: куда она может предложить перенести файл. Рядом – сколько файлов в каждой папке, какие папки устроены, а какие ещё ждут разбора. Файл ниже перегенерируется сам при запуске обработки, при смене хранилищ и по кнопке.</p></div><div class="sp"></div>
-   <a class="btn" href="/api/app/structure/download" download>${ic('upload','')}Скачать (.md)</a><button class="btn pri" data-a="ai24StRefresh">${ic('spark')}Обновить</button></div>`;
+   <a class="btn" href="/api/app/structure/download" download>${ic('upload','')}Скачать (.md)</a><button class="btn" data-a="ai24Rebuild" title="Заново пересчитать дерево, предложения по структуре и уроки из правок">${ic('spark')}Пересобрать всё</button><button class="btn pri" data-a="ai24StRefresh">${ic('spark')}Обновить</button></div>`;
   if(!T)return h+'<div class="skel" style="height:240px"></div>';
   if(T.error)return h+`<div class="card">Не получилось: ${esc(T.error)}</div>`;
   const chips=(T.storages||[]).map(s=>`<span class="chip ${s.builtin||s.enabled&&s.in_structure?'ok':''}" title="${esc(s.path)}">${esc(s.name)} · ${esc(s.role)}${s.builtin?'':(s.enabled?(s.in_structure?'':' · не в структуре ИИ'):' · выключено')}</span>`).join(' ');
   h+=`<div class="card" style="margin-bottom:12px"><div class="muted" style="font-size:13px">Входят: ${chips}</div>
    <div class="muted" style="font-size:13px;margin-top:8px">Папок: <b>${fmtN(T.totals.folders)}</b> · файлов на дисках: <b>${fmtN(T.totals.files)}</b> · из них ждут разбора: <b>${fmtN(T.totals.unsorted_files)}</b> · текст для модели ≈ <b>${fmtN(T.model_tokens)}</b> токенов · файл обновлён ${esc(T.generated||'—')}</div>
    <div class="faint" style="font-size:12px;margin-top:4px">Подключить ещё одну папку – «Настройки → Хранилища». Хранилища из списка попадают сюда и (если включено «учитывать в структуре») в текст для модели отдельным блоком «только для сведения».</div></div>`;
+  if(S.stProp===undefined){S.stProp=null;loadProposals()}
+  if(S.stProp&&(S.stProp.add.length||S.stProp.rule.length||S.stProp.merge.length))h+=propCard(S.stProp);
   const mode=S.stMode||'tree';
   h+=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="seg"><button class="${mode==='tree'?'on':''}" data-a="ai24StMode" data-v="tree">Дерево</button><button class="${mode==='text'?'on':''}" data-a="ai24StMode" data-v="text">Как видит модель</button></div>`;
   if(mode==='tree')h+=`<input class="inp" id="aiStQ" placeholder="Поиск по папкам…" value="${esc(S.stQ||'')}" style="max-width:280px"><div class="seg">${[['all','Все'],['uns','Ждут разбора'],['model','Видит ИИ']].map(x=>`<button class="${(S.stF||'all')===x[0]?'on':''}" data-a="ai24StF" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
@@ -94,6 +96,19 @@ function v_structure(){
   if(mode==='text')return h+`<div class="card"><div class="muted" style="font-size:13px;margin-bottom:8px">Это дословный текст дерева папок из задания модели (без счётчиков, папки-проведения свёрнуты). Пути копируются моделью дословно.</div>${S.stText==null?'<div class="skel" style="height:200px"></div>':`<pre class="prompt">${esc(S.stText)}</pre>`}</div>`;
   return h+`<div class="card" style="padding:8px"><div id="aiTree">${aiTreeHtml()}</div></div>`;
 }
+function loadProposals(){
+  return api('/api/app/structure/proposals').then(d=>{if(!d||d.error){S.stProp={add:[],rule:[],merge:[]};return}
+    S.stProp=d;
+    const fresh=d.add.map(x=>x.folder);
+    if(fresh.length)api('/api/app/structure/proposals/plan',{folders:fresh});
+    if(S.view==='structure')render()})}
+function propCard(P){
+  const rows=[...P.rule.map(x=>`<div class="stfile">${esc(x.why)} <span class="faint">· правило для модели</span></div>`),
+    ...P.merge.map(x=>`<div class="stfile">${esc(x.why)} <span class="faint">· только по вашему решению</span></div>`)].join('');
+  const added=P.add.length?`<div class="muted" style="font-size:13px">Папки, которые вы создаёте часто, добавлены в план модели: ${P.add.map(x=>`<b>${esc(x.folder)}</b>`).join(', ')}</div>`:'';
+  return `<div class="card" style="margin-bottom:12px"><b>Предложения по структуре</b> <span class="faint" style="font-size:12px">по ${fmtN(P.decisions)} вашим решениям</span>
+    <div style="margin-top:6px">${added}${rows}</div>
+    <div class="faint" style="font-size:12px;margin-top:6px">Переносы по этим предложениям программа не делает сама: объединение и правило – по вашему решению.</div></div>`}
 function aiSortNodes(ns){
   const key=n=>n.path.toLowerCase().split('/');
   return ns.slice().sort((a,b)=>{const x=key(a),y=key(b);for(let i=0;i<Math.min(x.length,y.length);i++){if(x[i]!==y[i])return x[i]<y[i]?-1:1}return x.length-y.length})}
@@ -121,7 +136,7 @@ function aiTreeHtml(){
     const kid=hasKids.has(n.path);
     const caret=kid?`<span class="caret" data-a="ai24StTog" data-p="${esc(n.path)}">${forced||isOpen(n)?'▾':'▸'}</span>`:'<span class="caret"></span>';
     const tag=n.unsorted?'<span class="tag" style="color:var(--warn,#a35a00)">⏳ неразобранная</span>':(n.pending?`<span class="tag">⏳ ждут разбора внутри: ${fmtN(n.pending)}</span>`:(n.depth>0?'<span class="tag">устроенная</span>':''));
-    return `<div class="ai-tr ${n.unsorted?'uns':''} ${n.depth===0?'top':''}" style="padding-left:${6+n.depth*18}px" title="${esc(n.path)}">${caret}<span class="nm">${n.kind==='storage'&&n.depth===0?ic('folder')+' ':''}${esc(name)}${n.role?` <span class="faint" style="font-size:12px">· ${esc(n.role)}</span>`:''}${n.note?` <span class="chip warn">${esc(n.note)}</span>`:''}</span>${tag}<span class="cnt">${fmtN(n.files)}</span><span class="tag" title="${n.in_model?'модель видит эту папку':'модель эту папку не видит (вход, карантин или слишком глубоко)'}">${n.in_model?'✓ ИИ':'○'}</span></div>`}).join('')+(more?'<div class="faint" style="padding:8px">Показаны первые 1500 строк: уточните поиск.</div>':'');
+    return `<div class="ai-tr ${n.unsorted?'uns':''} ${n.depth===0?'top':''}" style="padding-left:${6+n.depth*18}px" title="${esc(n.path)}">${caret}<span class="nm">${n.kind==='storage'&&n.depth===0?ic('folder')+' ':''}${esc(name)}${n.role?` <span class="faint" style="font-size:12px">· ${esc(n.role)}</span>`:''}${n.note?` <span class="chip warn">${esc(n.note)}</span>`:''}</span>${tag}<button class="btn sm ghost" data-a="ai24SortNode" data-p="${esc(n.path)}" title="Разобрать эту папку (файлы внутри Диска)">Разобрать</button><span class="cnt">${fmtN(n.files)}</span><span class="tag" title="${n.in_model?'модель видит эту папку':'модель эту папку не видит (вход, карантин или слишком глубоко)'}">${n.in_model?'✓ ИИ':'○'}</span></div>`}).join('')+(more?'<div class="faint" style="padding:8px">Показаны первые 1500 строк: уточните поиск.</div>':'');
 }
 function aiStLoad(refresh){
   return api('/api/app/structure'+(refresh?'?refresh=1':'')).then(d=>{S.st=d;if(S.view==='structure')render()})}
@@ -135,7 +150,6 @@ function ai24StInner(){
    <div class="muted" style="font-size:13px;margin-top:2px">Откуда программа берёт файлы и что считает «архивом». Диски отдела на Google Диске подключены всегда. Сюда можно добавить любую папку на компьютере или внешнем диске (например, выгрузку Google Фото): программа её просканирует (имена, размеры, даты; содержимое файлов не читается) и покажет в разделе «Структура». Что именно делает программа, определяет роль: «только учитывать» – только имена, размеры и даты; «эталон» – читает файлы и считает эмбеддинги как образец для «похожих»; «разбирать постоянно» – полный локальный разбор (текст, картинки, эмбеддинги, решение модели Ollama) с предложениями переносов, которые вы принимаете в «Разборе». Всё считается на этом компьютере, в интернет ничего не уходит; секретные файлы (пароли, ключи, карты, паспорта – по имени) не читаются.</div>`;
   if(!D)return h+'<div class="muted" style="margin-top:8px">Загружаю…</div></div></div>';
   if(D.error)return h+`<div class="chip bad" style="margin-top:8px">${esc(D.error)}</div></div></div>`;
-  h+=`<div style="margin-top:8px"><button class="btn sm" data-a="s25Search">${ic('search')}Найти файл по всем хранилищам и архиву</button></div>`;
   h+=D.storages.map(s=>{
     if(s.builtin)return `<div class="ai-st"><div><b>${esc(s.name)}</b> <span class="chip ok">${esc(s.role)}</span> <span class="chip">Google Диск</span><div class="faint" style="font-size:12px;word-break:break-all">${esc(s.path)}${s.exists?'':' · не найдено на этом компьютере'}</div></div><div class="faint" style="font-size:12px">подключён всегда</div></div>`;
     return `<div class="ai-st" data-sid="${esc(s.id)}"><div><b>${esc(s.name)}</b> <span class="chip ${s.enabled?'ok':''}">${s.enabled?'включено':'выключено'}</span> ${s.error?`<span class="chip bad">${esc(s.error)}</span>`:(s.files!=null?`<span class="chip">${plural(s.files,'файл','файла','файлов')}${s.truncated?' (не все)':''}</span>`:'<span class="chip">сканируется…</span>')}${s.scanned?` <span class="faint" style="font-size:12px">просканировано ${esc(AI_FMT(s.scanned))}</span>`:''}
@@ -161,15 +175,13 @@ async function aiStPost(path,body,okMsg){
   return true}
 
 /* ============================ Плановая обработка: режим и пропуск дня ============================ */
-const AI_PART_HELP={files:'модель на видеокарте разбирает файлы Диска по одному',links:'ищутся группы похожих файлов по готовым эмбеддингам, без модели и видеокарты; результат – во вкладке «Связи»',storages:'локальный разбор выбранных хранилищ (текст, картинки, эмбеддинги, решения); файлы не переносятся'};
-const AI_PART_ORDER=['links','files','storages'];
-function aiParts(f){const p=(f.parts&&f.parts.length)?f.parts:({files:['files'],links:['links'],both:['links','files'],storages:['storages']}[f.mode||'files']||['files']);return AI_PART_ORDER.filter(x=>p.includes(x))}
+const AI_MODE_HELP={storages:'локальный разбор выбранных хранилищ (текст, картинки, эмбеддинги, решения) по порядку, пока не выйдет время; файлы не переносятся',files:'модель на видеокарте разбирает файлы по одному (как раньше)',links:'ищутся группы похожих файлов по готовым эмбеддингам, без модели и видеокарты; результат – во вкладке «Связи»',both:'сначала «по связям» (не дольше четверти времени), потом «по файлам»'};
 function ai24SchedExtra(f,d,st,run){
+  const modes=d.modes||{files:'по файлам',links:'по связям',both:'оба'};
   const s0=d.settings||{};
   const sk=s0.skip_until&&st.skip_active;
-  const ps=aiParts(f),titles={files:'по файлам',links:'по связям',storages:'хранилища'};
-  let h=`<div class="frow"><label>Что делает плановый запуск (можно отметить несколько)</label><div style="display:flex;gap:14px;flex-wrap:wrap">${AI_PART_ORDER.map(k=>`<label class="chk" style="margin:0"><input type="checkbox" data-sch="part" data-part="${k}" ${ps.includes(k)?'checked':''}> ${titles[k]}</label>`).join('')}</div>
-    <div class="faint" style="font-size:12px;margin-top:4px">${ps.length?ps.map(k=>'<b>'+titles[k]+'</b> – '+esc(AI_PART_HELP[k])).join('; ')+'.':'Отметьте хотя бы одно.'}${ps.length>1?' Запуск идёт по порядку «связи → файлы → хранилища»; время делится между частями (см. ниже), а что часть не использовала, достаётся следующей.':''}</div></div>`;
+  let h=`<div class="frow"><label>Что делает плановый запуск</label><select class="inp" style="max-width:260px" data-sch="mode">${Object.entries(modes).map(([k,v])=>`<option value="${k}" ${(f.mode||'files')===k?'selected':''}>${esc(v)}</option>`).join('')}</select>
+    <div class="faint" style="font-size:12px;margin-top:4px">${esc(AI_MODE_HELP[f.mode||'files'])}.</div></div>`;
   if(s0.enabled&&+s0.every_days){
     h+=`<div class="frow"><label>Пауза на один раз</label>${sk?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip warn">Ближайший запуск пропущен: ${esc(s0.skip_until.split('-').reverse().join('.'))}</span><button class="btn sm" data-a="ai24Unskip">Отменить пропуск</button></div><div class="faint" style="font-size:12px;margin-top:4px">Расписание остаётся включённым: следующий запуск после этой даты пройдёт как обычно. «Запустить сейчас» работает и в дни пропуска.</div>`
       :`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-a="ai24Skip" ${run?'disabled':''}>Пропустить сегодня</button><span class="faint" style="font-size:12px">Один раз не запускаться ${st.next_run_date?'(ближайший запуск – '+esc(st.next_run_date.split('-').reverse().join('.'))+')':'до следующего запуска'}: например, если вам нужна видеокарта. Расписание не выключается.</span></div>`}</div>`;
@@ -200,8 +212,10 @@ function ai24Acts(a){return {
   ai24PackAccept:()=>aiPackAccept(a.dataset.id),
   ai24PackReject:()=>aiPackReject(a.dataset.id),
   ai24StRefresh:async()=>{a.disabled=true;toast('Обновляю структуру и снимки хранилищ…');await aiStLoad(true);S.stText=null;toast('Структура обновлена, файл пересоздан')},
+  ai24Rebuild:async()=>{a.disabled=true;toast('Пересобираю структуру, предложения и уроки…');await aiStLoad(true);S.stText=null;S.stProp=undefined;await api('/api/app/lessons/rebuild',{});S.lessons=null;toast('Пересобрано: структура, предложения и уроки');a.disabled=false;render()},
   ai24StMode:()=>{S.stMode=a.dataset.v;if(S.stMode==='text'&&S.stText==null)api('/api/app/structure/text').then(d=>{S.stText=d.text||'';if(S.view==='structure')render()});softRender()},
   ai24StF:()=>{S.stF=a.dataset.v;softRender()},
+  ai24SortNode:async()=>{const p=a.dataset.p;toast('Запускаю разбор папки…');const r=await api('/api/app/structure/sort_node',{node:p});if(!r||r.error||r.ok===false){toast('Не получилось: '+((r&&(r.error||r.note))||''),'bad');return}toast('Разбор папки начат – прогресс во «Загрузках»');S._focusIb='job:'+r.id;location.hash='#/inbox';loadInbox().then(focusIb)},
   ai24StTog:()=>{S.stOpen=S.stOpen||{};const n=(S.st.nodes||[]).find(x=>x.path===a.dataset.p);const cur=S.stOpen[a.dataset.p]!==undefined?S.stOpen[a.dataset.p]:(n&&n.depth<=0);S.stOpen[a.dataset.p]=!cur;const e=$('#aiTree');if(e)e.innerHTML=aiTreeHtml()},
   ai24StAdd:()=>aiStPost('add',{path:$('#stPath').value.trim(),name:$('#stName').value.trim(),role:$('#stRole').value,in_structure:$('#stInStr').checked},'Хранилище добавлено, идёт сканирование'),
   ai24StRm:()=>confirmDlg('Убрать хранилище из списка?','<p class="muted">Файлы в папке не удаляются и не меняются: программа просто перестанет её учитывать.</p>','Убрать',()=>aiStPost('remove',{id:a.dataset.id},'Хранилище убрано'),true),
