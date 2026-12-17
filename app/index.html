@@ -141,7 +141,8 @@ select.inp{padding-right:28px}
 /* графики: одна серия, акцентный цвет, подсказка при наведении */
 .chart{position:relative;padding-top:18px}
 .cbars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--ln2)}
-.cbars{justify-content:center}.cb{flex:1;height:100%;display:flex;align-items:flex-end;cursor:default;min-width:3px;max-width:56px}
+.cbars{justify-content:center}.cb{flex:1;height:100%;display:flex;align-items:flex-end;cursor:default;min-width:1px;max-width:56px}
+.chart,.cbars{min-width:0;max-width:100%;overflow:hidden}.cax span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cb i{display:block;width:100%;background:var(--ac);border-radius:4px 4px 0 0;min-height:0;opacity:.85}
 .cb:hover i{opacity:1}
 .cb i.z{background:var(--ln2);min-height:2px;border-radius:1px}
@@ -440,7 +441,7 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
 .mtop{display:none}
 @media (max-width:860px){
  :root{--side:0px}
- #app,#app.peeking{grid-template-columns:1fr}
+ #app,#app.peeking{grid-template-columns:minmax(0,1fr)}
  #side{display:none}
  .wrap{padding:8px 14px calc(96px + env(safe-area-inset-bottom))}
  #main::before{height:180px}
@@ -455,9 +456,9 @@ details.more summary::before{content:'▸';transition:transform .15s}details.mor
  #tabbar .up{flex:none;width:64px}
  #tabbar .up span.plus{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;display:grid;place-items:center;margin-top:-14px;box-shadow:0 6px 16px color-mix(in srgb,var(--g1) 40%,transparent)}
  #tabbar .cnt{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:var(--bad);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
- .kpis{grid-template-columns:repeat(2,1fr)}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
  .kpis .kpi:first-child{grid-column:1/3}
- .lanes,.grid2{grid-template-columns:1fr}
+ .lanes,.grid2{grid-template-columns:minmax(0,1fr)}
  .row{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"ic main ring" "act act act";gap:8px 10px;padding:12px;border:1px solid var(--ln);background:var(--surf);border-radius:var(--rl);margin-bottom:8px;box-shadow:var(--sh1)}
  .row+.row{margin-top:0}
  .row .cbx{display:none}
@@ -1192,6 +1193,7 @@ function v_settings(){
   ${num('cap_year','Потолок при несовпадении года','Если год в имени не совпадает с годом папки.',30,90)}
   ${num('cap_disagree','Потолок, когда модели спорят','Gemma, Qwen и Haiku предлагают разные папки.',40,95)}
   ${tog('autofix_direction','Исправлять Вх/Исх по тексту','Если шапка, подпись или адресат ясно говорят о направлении – метка в имени исправляется сама (видно в «Почему»).')}
+  ${tog('skip_programs','Не разбирать программы и служебные файлы','Установщики, exe и dll, кэш, логи и ini-файлы скрываются из разбора. Они остаются на месте и не переносятся. Выключите, если нужно разобрать и их.')}
   ${tog('autofix_temple','Добавлять храм в отчёты благочиний','«…_из_Храм-Святителя-Николая…» вместо благочиния, если храм назван в тексте.')}
   <div class="set"><div><b>Разрыв между фото одного события</b></div><div class="d">Снимки ближе этого интервала – одна группа. Любое число минут (до 30 суток), группы пересчитываются сразу.</div><div class="c" style="min-width:300px">${gapCtl()}</div></div>
   <div class="set"><div><b>Хранилище фото</b></div><div class="d">Папка для раскладки фото по мероприятиям (например E:\\Pictures from Google Photos). Пусто – режим выключен. Работа с ним – в разделе «Фото» → «Хранилище фото».</div><div class="c" style="min-width:300px;display:flex;gap:6px"><input class="inp" id="stPath" value="${esc(s.photo_store||'')}" placeholder="E:\\Pictures from Google Photos"><button class="btn" data-a="stPathSave">Сохранить</button></div></div>
@@ -1235,19 +1237,14 @@ function schedRedraw(){const e=$('#schedCard');if(e)e.innerHTML=schedInner()}
 function schedAbs(){const d=S.sched||{},f=S.sf||{};return d.mount?(d.mount.replace(/[\\/]+$/,'')+'\\'+(f.folder||'').replace(/\//g,'\\')):''}
 function schedStateText(st){
   if(!st)return '';
-  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${(st.mode==='storages'||st.mode==='combo')?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}${st.current_part?' · сейчас: '+esc({files:'по файлам',links:'по связям',storages:'хранилища'}[st.current_part]||''):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
+  if(st.running)return `<b>Идёт сейчас</b> (с ${esc(SCH_FMT(st.started))}, лимит ${fmtN(st.budget_minutes)} мин): обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}${st.queue_total?' из '+fmtN(st.queue_total):''}.${st.stop_requested?' Остановка после текущего файла…':''}`;
   if(!st.reason)return 'Запусков ещё не было.';
   const ok=['время вышло','очередь пуста','готово'].includes(st.reason),skipped=st.reason==='пропущено пользователем';
-  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${(st.mode==='storages'||st.mode==='combo')?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
+  return `Последний запуск ${esc(SCH_FMT(st.started))}${st.manual?' (вручную)':''}: обработано ${st.mode==='storages'?plural(st.processed||0,'единица работы','единицы работы','единиц работы'):plural(st.processed||0,'файл','файла','файлов')}, в очереди осталось ${fmtN(st.queue_left||0)}. Остановка: <span class="chip ${ok?'ok':st.reason==='занято'||st.reason==='нечего разбирать'||skipped?'warn':'bad'}">${esc(st.reason)}</span>${st.note?' <span class="faint">'+esc(st.note)+'</span>':''}`}
 function schedEstHtml(){
   const d=S.sched,e=S.schedEst||d,q=e.queue,es=e.estimate,f=S.sf;
   if(S.schErr)return `<span class="chip bad">${esc(S.schErr)}</span>`;
   if(!q)return '';
-  const pp=aiParts(f);
-  if(es.parts&&es.parts.length>1||(es.parts&&pp.length>1)){
-    return `Запуск из частей: ${pp.map(k=>({files:'по файлам',links:'по связям',storages:'хранилища'}[k])).join(' + ')}. Всего времени ${fmtN(f.budget_minutes)} мин, делится так:
-     <table class="tbl" style="margin-top:6px;font-size:13px"><tr><th style="text-align:left">Часть</th><th>Время</th><th style="text-align:left">В очереди</th><th style="text-align:left">Успеет около</th></tr>${es.parts.map(x=>`<tr><td>${esc(x.title)}</td><td style="text-align:center">${fmtN(x.minutes)} мин</td><td>${x.queue==null?'<span class="faint">без модели</span>':fmtN(x.queue)+' '+esc(x.unit)}</td><td>${x.fits==null?'<span class="faint">—</span>':'<b>'+fmtN(x.fits)+'</b>'}</td></tr>`).join('')}</table>
-     <div class="faint" style="font-size:12px;margin-top:4px">«По связям» – не больше четверти времени; остальное делится поровну между «по файлам» и «хранилища», а если одной части для всей очереди нужно меньше, остаток достаётся другой. Что часть не использовала, достаётся следующим. Лимит времени и «Пропустить сегодня» действуют на весь запуск.</div>`}
   if(f.mode==='storages')return `В очереди хранилищ <b>${plural(q.total,'единица работы','единицы работы','единиц работы')}</b> (текст, картинки, эмбеддинги, решения моделью). Скорость считается грубо: ≈ ${fmtN(es.sec_per_file)} с на единицу (${esc(es.speed_source)}); за ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`, на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.`;
   return `В очереди <b>${plural(q.total,'файл','файла','файлов')}</b>${q.total?` (ещё не разобрано ${fmtN(q.new)}, с замечаниями ${fmtN(q.flagged)}, к повтору ${fmtN(q.old)})`:''}. За ${fmtN(f.budget_minutes)} мин успеет около <b>${fmtN(es.fits)}</b>${es.runs_needed&&es.runs_needed>1?`; на всю очередь понадобится запусков: ${fmtN(es.runs_needed)}`:''}.
    <div class="faint" style="font-size:12px;margin-top:2px">Скорость ≈ ${fmtN(es.sec_per_file)} с на файл (${esc(es.speed_source)}). Решённое вами пропускается${q.human_skipped?' ('+fmtN(q.human_skipped)+')':''}, прежние ответы не стираются: новый ответ появится в таблице как вариант «Повторный разбор».</div>`}
@@ -1272,11 +1269,11 @@ function schedInner(){
      <select class="inp" style="max-width:300px" data-sch="model" title="Модель">${[['','Как в программе: '+esc(d.model)],['gemma4:26b-a4b','Gemma – быстрее'],['qwen3.8:27b','Qwen – внимательнее, примерно в 4 раза медленнее']].map(o=>`<option value="${o[0]}" ${(f.model||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div></div>
    ${ai24SchedExtra(f,d,st,run)}
    <div class="suggest" style="margin-top:12px;display:block"><div id="schEst">${schedEstHtml()}</div></div>
-   ${d.busy&&!run&&aiParts(f).join()!=='links'?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
+   ${d.busy&&!run&&(f.mode||'files')!=='links'?`<div class="muted" style="font-size:13px;margin-top:8px">${ic('clock')} Сейчас модель занята: ${esc(d.busy)}. Запуск начнётся, когда освободится.</div>`:''}
    <div style="margin-top:10px;font-size:13px">${schedStateText(Object.assign({},st,{stop_requested:st.stop_requested}))}${ai24SchedLinks(st)}</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button class="btn pri" data-a="schSave">${ic('check')}${+f.every_days?'Сохранить и включить расписание':'Сохранить (только вручную)'}</button>
-    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox&&aiParts(f).join()!=='links'?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
+    ${run?`<button class="btn danger" data-a="schStop">Остановить</button>`:`<button class="btn" data-a="schRun" ${d.busy&&!d.sandbox&&(f.mode||'files')!=='links'?'disabled title="модель занята"':''}>${ic('spark')}Запустить сейчас</button>`}
     ${s0.enabled?`<button class="btn ghost" data-a="schOff">Выключить расписание</button>`:''}</div>
    ${d.sandbox?'<div class="faint" style="font-size:12px;margin-top:6px">Песочница: модель и планировщик Windows не запускаются, команда только собирается.</div>':''}
   </div></div>`}
@@ -1287,9 +1284,6 @@ const schedEstimate=debounce(()=>{
     const e=$('#schEst');if(e)e.innerHTML=schedEstHtml()})},400);
 function schedEdit(el){
   const k=el.dataset.sch,f=S.sf;if(!f)return;
-  if(k==='part'){const set=new Set(aiParts(f));el.checked?set.add(el.dataset.part):set.delete(el.dataset.part);
-    if(!set.size){set.add(el.dataset.part);el.checked=true;toast('Нужна хотя бы одна часть','warn')}
-    f.parts=AI_PART_ORDER.filter(x=>set.has(x));f.mode=f.parts.length===1?f.parts[0]:(f.parts.join()==='links,files'?'both':'combo');S._sfDirty=true;schedRedraw();schedEstimate();return}
   if(k==='redo_chk'){f.redo_after_days=el.checked?(f.redo_after_days||28):0;S._sfDirty=true;schedRedraw();schedEstimate();return}
   if(k==='redo_weeks'){f.redo_after_days=Math.max(1,parseInt(el.value)||1)*7}
   else if(k==='redo_on_new_rules'){f.redo_on_new_rules=el.checked}
@@ -1353,7 +1347,7 @@ function renderPeek(){
    <div class="sec"><h4>Пояснения моделей</h4><div id="pkDet"><div class="skel" style="height:60px"></div></div></div></div>`;
   const k=it.key;
   api('/api/preview?key='+encodeURIComponent(k)).then(d=>{if(S.peek!==k)return;const e=$('#pkPrev');if(!e)return;
-    e.innerHTML=d.kind==='image'?`<img class="previmg" src="${esc(d.thumb)}" alt="">`+(d.text?`<div class="prev" style="margin-top:6px">${esc(d.text)}</div>`:''):(d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>')});
+    e.innerHTML=d.kind==='image'?`<img class="bigprev previmg" draggable="false" alt="" title="Нажмите, чтобы увеличить" onclick="this.classList.toggle('zoom')" src="/api/thumb?key=${encodeURIComponent(k)}&big=1" onerror="this.src='${esc(d.thumb)}'">`+(d.text?`<div class="prev" style="margin-top:6px">${esc(d.text)}</div>`:''):(d.text?`<div class="prev">${esc(d.text)}</div>`:'<div class="faint">Текста нет.</div>')});
   api('/api/similar?key='+encodeURIComponent(k)+'&folder='+encodeURIComponent(p.folder)).then(d=>{if(S.peek!==k||!Array.isArray(d))return;
     const sm=d.filter(x=>S.byKey.has(x.key)&&!S.byKey.get(x.key)._done).slice(0,8);if(!sm.length)return;$('#pkSimW').hidden=false;
     $('#pkSim').innerHTML=sm.map(x=>`<div class="sim"><div class="t"><div>${esc(x.name)}</div><div class="faint">${esc(x.why)}</div></div><button class="btn sm" data-a="simSame" data-k="${esc(x.key)}" title="Принять этот файл с его именем в ту же папку, что выбрана сейчас">${EX()?'Перенести':'Принять'} туда же</button></div>`).join('')+
@@ -2140,7 +2134,7 @@ function phActs(a,e){
    stMode:()=>stSettings({photo_store_mode:a.dataset.v}),
    stRemember:()=>stRemember(),
    stPlan:()=>stPlan(true),
-   stDry:()=>stRun(true),
+   stDry:()=>stRun(true),stDryClear:()=>{pst().dryDone='';softRender()},
    stGo:()=>stConfirm(),
    stRollback:()=>confirmDlg('Откатить эту раскладку?','<p class="muted" style="margin-top:0">Скопированные файлы будут удалены из хранилища (только если вы их не меняли), перенесённые – вернутся на прежнее место. Исходные файлы при копировании не затрагиваются.</p>','Откатить',async()=>{const r=await api('/api/app/photo_store/rollback',{batch:a.dataset.b});
       if(!r||r.ok===false||r.error){toast('Не откатилось: '+((r&&r.error)||''),'bad');return}toast(`Откатено файлов: ${r.rolled_back}`+((r.notes||[]).length?`. Не тронуто: ${r.notes.length} (${r.notes[0]})`:''),(r.notes||[]).length?'warn':'');
@@ -2228,7 +2222,7 @@ function v_pstore(){
      <div class="stprev" data-prev>${ed.on?(folder?`Папка: <b>${esc(folder)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>'}</div>
      ${ed.on&&pg?`<div class="stplan">${(pg.errors||[]).map(x=>`<div class="chip bad" style="height:auto">${esc(x)}</div>`).join('')}${pg.files.slice(0,6).map(f=>`<div class="stfile"><span class="faint">${esc(f.name_old)}</span> → <b>${esc(f.name_new||'—')}</b> ${f.status!=='ok'?`<span class="chip ${f.status==='already'?'':'warn'}">${f.status==='already'?'уже лежит':f.status==='missing'?'нет файла':'проблема'}</span>`:''}${f.note&&f.status==='ok'?` <span class="faint">${esc(f.note)}</span>`:''}</div>`).join('')}${pg.files.length>6?`<div class="faint">… и ещё ${pg.files.length-6}</div>`:''}</div>`:''}</div>`}).join('')||'<div class="muted">Групп нет.</div>';
   const t=P.plan&&P.plan.ok?P.plan.totals:null;
-  h+=`<div class="stbar"><span class="muted" style="flex:1;min-width:200px">${P.plan&&P.plan.error&&!P.plan.ok?`<span style="color:var(--bad)">${esc(P.plan.error)}</span>`:t?esc(stSummary(P.plan)):'Отметьте группы и укажите коды – появится план.'}${P.dryDone?`<br><span class="chip ok" style="height:auto;white-space:normal">Сухой запуск прошёл, ничего не изменено: ${esc(P.dryDone)}</span>`:''}</span>
+  h+=`<div class="stbar"><span class="muted" style="flex:1;min-width:200px">${P.plan&&P.plan.error&&!P.plan.ok?`<span style="color:var(--bad)">${esc(P.plan.error)}</span>`:t?esc(stSummary(P.plan)):'Отметьте группы и укажите коды – появится план.'}${P.dryDone?`<br><span class="chip ok" style="height:auto;white-space:normal">Сухой запуск прошёл, ничего не изменено: ${esc(P.dryDone)}</span> <button class="btn sm ghost" data-a="stDryClear" title="Закрыть итог сухого запуска">Закрыть</button>`:''}</span>
     <button class="btn sm ghost" data-a="stRemember" title="Записать коды и названия в группы, чтобы они пережили пересчёт">Запомнить коды</button><button class="btn sm" data-a="stPlan">Обновить план</button><button class="btn sm" data-a="stDry" title="Проверит всё и покажет итог, ничего не создавая">Сухой запуск</button><button class="btn sm pri" data-a="stGo" ${t&&t.ok?'':'disabled'}>Разложить в хранилище</button></div>`;
   h+=`<div class="card" style="margin-top:14px"><b>Поиск по коду</b><div class="stf" style="margin-top:8px"><input class="inp" id="stFindIn" list="stCodes" placeholder="СЛЕТ16" style="width:160px"><button class="btn sm" data-a="stFind">Найти</button></div>
    ${P.found?(P.found.error?`<div class="chip bad" style="margin-top:8px">${esc(P.found.error)}</div>`:`<div style="margin-top:8px;font-size:13px">${[['Папки в хранилище',P.found.store],['Папки мероприятия отдела',P.found.events]].map(x=>`<div><b>${x[0]}:</b> ${x[1].length?x[1].map(esc).join('; '):'<span class="faint">не найдено</span>'}</div>`).join('')}<div><b>Раскладки в журнале:</b> ${P.found.batches.length?P.found.batches.map(b=>esc(b.batch+' ('+b.files+' файлов)')).join('; '):'<span class="faint">нет</span>'}</div></div>`):''}</div>`;
@@ -2237,7 +2231,7 @@ function pjournal(P){const j=(P&&P.journal)||[];
   return `<h2>Журнал раскладок</h2>${j.length?`<div class="card">${j.map(b=>`<div class="upl" style="gap:10px;flex-wrap:wrap"><span style="flex:1;min-width:220px"><b>${esc(b.batch)}</b> <span class="faint">${esc((b.ts||'').replace('T',' '))} · ${b.mode==='copy'?'копирование':'перенос'} · коды: ${esc((b.codes||[]).join(', ')||'—')} · файлов ${b.files}${b.rolled_back?` (откачено ${b.rolled_back})`:''}</span></span>${b.files>b.rolled_back?`<button class="btn sm danger" data-a="stRollback" data-b="${esc(b.batch)}">Откатить</button>`:'<span class="chip">откачено</span>'}</div>`).join('')}</div>`:'<div class="muted">Раскладок пока не было.</div>'}`}
 document.addEventListener('input',e=>{const f=e.target.dataset&&e.target.dataset.st;if(!f)return;
   const g=groupById(e.target.closest('[data-g]').dataset.g);if(!g)return;const ed=stEdit(g);
-  ed[f]=f==='on'?e.target.checked:e.target.value;pst().stale=true;
+  ed[f]=f==='on'?e.target.checked:e.target.value;pst().stale=true;pst().dryDone='';
   const box=e.target.closest('.stg');box.classList.toggle('on',ed.on);const pv=$('[data-prev]',box),fo=stFolder(ed);
   pv.innerHTML=ed.on?(fo?`Папка: <b>${esc(fo)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>';stPlanSoon()});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.st==='on'){const g=groupById(e.target.closest('[data-g]').dataset.g);if(g){stEdit(g).on=e.target.checked;pst().stale=true;stPlanSoon()}}});

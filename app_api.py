@@ -19,6 +19,7 @@
 import collections, datetime, json, os, re, subprocess, sys, threading, time, unicodedata, urllib.parse
 
 import ai24_api
+import file_kinds
 import compare_server as C
 import quality as Q
 from common import DATA, MOUNT
@@ -47,6 +48,7 @@ DEFAULTS = {
     "main_root": "Основной архив",  # главный диск архива: относительно него пишутся папки без названия диска
     "etalon": "",                  # эталон для перебора папки: пусто – архив на Google Диске, иначе путь к папке
     "sort_copy": True,             # перебор папки: копировать в архив, исходную папку не трогать
+    "skip_programs": True,  # программы и служебные файлы не выводятся в разбор (file_kinds.py)
     "update_repo": "Feoodor/arhivarius",             # «владелец/репозиторий» на GitHub для проверки обновлений (пусто – Feoodor/arhivarius, «нет» – не проверять)
     "ai_provider": "ollama",       # кто разбирает: ollama (ИИ на компьютере) | openrouter | gemini (облачный по ключу API)
     "ai_model": "",                # модель для документов (пусто – по умолчанию провайдера)
@@ -82,6 +84,7 @@ def save_settings(j):
                 PS.validate_store(v)  # ValueError с понятным текстом
         elif k == "photo_store_mode" and v not in ("copy", "move"):
             raise ValueError("режим хранилища: copy или move")
+
         s[k] = v
     json.dump(s, open(SETTINGS, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     _cache["sig"] = None
@@ -591,9 +594,9 @@ def schedule_info(want_task=False):
     q = dict(_sched["q"])
     if time.time() - _sched.get("busy_t", 0) > 20:  # проверка занятости обращается к списку процессов – не чаще раза в 20 с
         _sched.update(busy_t=time.time(), busy="" if SANDBOX else SP.busy_reason())
-    out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"], cfg), "first": _sched.get("first", []),
+    out = {"settings": cfg, "state": SP.snapshot(), "queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "first": _sched.get("first", []),
            "model": SP.model_name(cfg), "mount": MOUNT, "limits": SP.LIMITS, "priorities": list(SP.PRIORITIES), "sandbox": SANDBOX,
-           "modes": SP.MODES, "parts": [{"id": x, "title": SP.PART_TITLES[x]} for x in SP.PARTS],
+           "modes": SP.MODES,
            "busy": _sched["busy"]}
     try:  # 2.5.0: хранилища в плановой обработке (какие и в каком порядке, что ждёт)
         import storage25_api
@@ -611,7 +614,7 @@ def schedule_estimate(j):
     cfg = SP.validate(j, SP.load_schedule())
     q = SP.build_queue(cfg)
     q = {k: v for k, v in q.items() if k not in ("keys", "items")}
-    return {"queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"], cfg), "settings": cfg}
+    return {"queue": q, "estimate": SP.estimate(q, cfg["budget_minutes"]), "settings": cfg}
 
 
 def schedule_save(j, remote=False):
@@ -799,6 +802,17 @@ def sort_folder(path, etalon=None, copy=None, recursive=True, model=""):
         return sandbox_brain(job)
     private_api.ensure_worker()
     return job
+
+
+def sort_node(node, model=""):
+    """Разбор папки, выбранной в дереве «Структура»: путь узла – относительный от Диска. Только существующие папки Диска."""
+    node = (node or "").strip().strip("/")
+    if not node or ".." in node.split("/"):
+        raise ValueError("папка не выбрана")
+    path = os.path.join(MOUNT, *node.split("/"))
+    if not os.path.isdir(path):
+        raise ValueError("эта папка не на Диске – разберите её через «Загрузки» («Что разобрать»)")
+    return sort_folder(path, etalon="", model=model or settings().get("menu_model") or "")
 
 
 # ---------- правила и подсказки, которые уходят в модели ----------
@@ -1165,8 +1179,10 @@ def get(p, a, h):
         d = data()
         lane = a.get("lane")
         parked = ("defer", "leave")
+        skip = ["program", "service"] if settings().get("skip_programs", True) else []
         rows = [slim(i) for i in d["items"] if (not lane or i["lane"] == lane)
-                and (a.get("all") or not i.get("decision") or i["decision"].get("decision") in parked)]
+                and (a.get("all") or not i.get("decision") or i["decision"].get("decision") in parked)
+                and (a.get("all") or not file_kinds.skipped(i.get("kind"), skip))]
         h._json({"items": rows, "settings": settings()})
     elif r == "stats":
         h._json(stats())
@@ -1398,6 +1414,11 @@ def post(p, h):
                 h._json(AP.pull(j.get("model", "")))
             else:
                 h._send("{}", code=404)
+        except (ValueError, RuntimeError, OSError) as e:
+            h._json({"ok": False, "error": str(e)})
+    elif r == "structure/sort_node":
+        try:
+            h._json(sort_node(j.get("node"), j.get("model", "")))
         except (ValueError, RuntimeError, OSError) as e:
             h._json({"ok": False, "error": str(e)})
     elif r in ("sort_folder", "prompts/save", "prompts/restore", "prompts/use_draft"):

@@ -99,6 +99,15 @@ def get(r, a, h):
         h._json(groups_info())
     elif r == "storages":
         h._json(storages_info())
+    elif r == "structure/proposals":
+        import structure_proposals as SPR
+        dec = []
+        p = os.path.join(DATA, "decisions.jsonl")
+        if os.path.exists(p):
+            dec = [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+        pf = os.path.join(DATA, "planned_folders.txt")
+        planned = [l.strip() for l in open(pf, encoding="utf-8") if l.strip()] if os.path.exists(pf) else []
+        h._json(SPR.analyse(dec, planned))
     elif r == "structure":
         import ai_structure
         try:
@@ -134,6 +143,12 @@ def get(r, a, h):
 def post(r, j, h):
     """True – ответили; False – не наш адрес."""
     import storage25_api  # 2.5.0: разбор хранилищ
+    if r == "structure/proposals/plan":
+        import structure_proposals as SPR
+        folders = [str(f).strip("/") for f in (j.get("folders") or []) if str(f).strip("/")]
+        new = SPR.write_planned(os.path.join(DATA, "planned_folders.txt"), folders)
+        h._json({"ok": True, "added": new})
+        return True
     if storage25_api.post(r, j, h):
         return True
     try:
