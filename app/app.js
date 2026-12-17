@@ -1200,16 +1200,17 @@ async function uploadFiles(files){
   const d=new Date(),pad=n=>String(n).padStart(2,'0');const batch=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
   if(S.view!=='inbox')go('inbox');
   S.uploads=files.map(f=>({name:f.name,p:0}));render();
-  let ok=0;
+  let ok=0,lastErr='';
   for(let i=0;i<files.length;i++){const f=files[i];
     try{await xhrUpload(`/api/app/upload?name=${encodeURIComponent(f.name)}&batch=${encodeURIComponent(batch)}`,f,p=>{S.uploads[i].p=p;drawUploads()});ok++;S.uploads[i].p=100}
-    catch(e){S.uploads[i].err=true}
+    catch(e){S.uploads[i].err=true;lastErr=e.message}
     drawUploads()}
-  toast(`Загружено ${ok} из ${files.length}. Нажмите «Разобрать», чтобы ИИ предложил имена.`,ok<files.length?'warn':'');
+  toast(`Загружено ${ok} из ${files.length}. Нажмите «Разобрать», чтобы ИИ предложил имена.`+(lastErr?' Ошибка: '+lastErr:''),ok<files.length?'warn':'');
   S.inbox=null;loadInbox();
 }
 function xhrUpload(url,file,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.upload.onprogress=e=>{if(e.lengthComputable)onp(Math.round(e.loaded/e.total*100))};
-  x.onload=()=>x.status<300?res(x.responseText):rej(new Error(x.status));x.onerror=()=>rej(new Error('сеть'));x.send(file)})}
+  x.onload=()=>{let j=null;try{j=JSON.parse(x.responseText)}catch(_){}
+     if(x.status<300&&!(j&&j.ok===false))res(x.responseText);else rej(new Error(j&&j.error?j.error:x.status))};x.onerror=()=>rej(new Error('сеть'));x.send(file)})}
 function drawUploads(){if(S.view==='inbox'){const y=$('#main').scrollTop;render();$('#main').scrollTop=y}}
 let dragN=0;
 // 2.4: файл из проводника принимается только на вкладке «Загрузки»; на остальных экранах бросок ничего не разбирает
