@@ -2120,7 +2120,7 @@ function phActs(a,e){
   const dg=()=>S.dupes.find(x=>String(x.group)===(a.closest('[data-g]')||{dataset:{}}).dataset.g);
   const dcfg=()=>({page:dupeFiltered().slice(0,S.dupeLimit||60)});
   return {
-   phMode:()=>{S.photoMode=a.dataset.v;localStorage.setItem('arh.pmode',S.photoMode);S.sel.clear();render()},
+   phMode:()=>{S.photoMode=a.dataset.v;localStorage.setItem('arh.pmode',S.photoMode);S.sel.clear();if(S.peek)closePeek(true);render()},
    gapApply:()=>setGap(($('#gapIn')||{}).value),gapQuick:()=>{const i=$('#gapIn');if(i)i.value=a.dataset.v;setGap(a.dataset.v)},
    pgJoinPrev:()=>{const vg=visGroups(),g=gOf();joinTo(vg[vg.indexOf(g)-1])},pgJoinNext:()=>{const vg=visGroups(),g=gOf();joinTo(vg[vg.indexOf(g)+1])},
    pgSelAll:()=>{const g=gOf();if(!g)return;const ks=visKeys(g);const all=ks.every(k=>S.sel.has(k));ks.forEach(k=>all?S.sel.delete(k):S.sel.add(k));softRender()},
@@ -2172,7 +2172,10 @@ function phAfter(){
     Promise.all([api('/api/app/photo_store/status'),api('/api/app/photo_store/codes'),api('/api/app/photo_store/journal')]).then(([s,c,j])=>{
       Object.assign(P,{status:s,codes:(c&&c.codes)||[],journal:(j&&j.batches)||[],loaded:true,loading:false});if(S.view==='photos')softRender()})}
   else if(P.loaded&&S.groups&&P.stale&&!P.busy)stPlanSoon()}
-function stEdit(g){const P=pst();return P.edit[g.id]||(P.edit[g.id]={on:!!g.code,code:g.code||'',title:evTitle(g),date:g.date||g.date_auto||''})}
+function stEdit(g){const P=pst();if(P.edit[g.id])return P.edit[g.id];
+  const d0=g.date||g.date_auto||String(g.start||'').slice(0,10);
+  const m=(P.codes||[]).find(c=>c.date&&String(c.date).slice(0,10)===d0);
+  return P.edit[g.id]={on:!!g.code,code:g.code||(m?m.code:''),title:evTitle(g)||(m?m.title:''),date:d0,autoCode:!g.code&&!!m}}
 function stFolder(ed){const c=(ed.code||'').trim(),d=ed.date||'',t=(ed.title||'').replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim().replace(/^[ .-]+|[ .-]+$/g,'');
   if(!d||!c)return '';return [d,c].concat(t?[t]:[]).join('_')}
 function stGroupsPayload(onlyOn=true){return visGroups().map(g=>({g,ed:stEdit(g)})).filter(x=>!onlyOn||x.ed.on).map(x=>({id:x.g.id,keys:visKeys(x.g),code:x.ed.code.trim(),title:x.ed.title,date:x.ed.date}))}
@@ -2219,7 +2222,8 @@ function v_pstore(){
   h+=vg.map(g=>{const ed=stEdit(g),keys=visKeys(g);const pg=pm[g.id];const folder=stFolder(ed);
     return `<div class="stg ${ed.on?'on':''}" data-g="${esc(g.id)}"><div class="stgh"><label class="chk"><input type="checkbox" data-st="on" ${ed.on?'checked':''}> <b>${esc((g.start||'без времени').slice(0,16))}</b> · ${plural(keys.length,'фото','фото','фото')}</label><span class="faint" style="flex:1;min-width:120px">${esc(g.winner_folder||'место не выбрано')}</span></div>
      <div class="stf"><input class="inp" data-st="code" list="stCodes" placeholder="Код: СЛЕТ16" value="${esc(ed.code)}" style="width:130px"><input class="inp" data-st="title" placeholder="Полное название мероприятия" value="${esc(ed.title)}" style="flex:1;min-width:200px"><input class="inp" type="date" data-st="date" value="${esc(ed.date)}" style="width:150px" title="Дата начала"></div>
-     <div class="stprev" data-prev>${ed.on?(folder?`Папка: <b>${esc(folder)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>'}</div>
+     <div class="thumbs" style="margin:6px 0">${liveMem(g).slice(0,24).map(m=>`<div class="th"><img draggable="false" loading="lazy" alt="" src="/api/thumb?key=${encodeURIComponent(m.key)}" onerror="this.style.opacity=0"></div>`).join('')}${liveMem(g).length>24?`<div class="faint" style="align-self:center">… ещё ${liveMem(g).length-24}</div>`:''}</div>
+      <div class="stprev" data-prev>${ed.on?(folder?`Папка: <b>${esc(folder)}</b>`:'<span class="faint">нужны дата и код</span>'):'<span class="faint">группа не отмечена</span>'}</div>
      ${ed.on&&pg?`<div class="stplan">${(pg.errors||[]).map(x=>`<div class="chip bad" style="height:auto">${esc(x)}</div>`).join('')}${pg.files.slice(0,6).map(f=>`<div class="stfile"><span class="faint">${esc(f.name_old)}</span> → <b>${esc(f.name_new||'—')}</b> ${f.status!=='ok'?`<span class="chip ${f.status==='already'?'':'warn'}">${f.status==='already'?'уже лежит':f.status==='missing'?'нет файла':'проблема'}</span>`:''}${f.note&&f.status==='ok'?` <span class="faint">${esc(f.note)}</span>`:''}</div>`).join('')}${pg.files.length>6?`<div class="faint">… и ещё ${pg.files.length-6}</div>`:''}</div>`:''}</div>`}).join('')||'<div class="muted">Групп нет.</div>';
   const t=P.plan&&P.plan.ok?P.plan.totals:null;
   h+=`<div class="stbar"><span class="muted" style="flex:1;min-width:200px">${P.plan&&P.plan.error&&!P.plan.ok?`<span style="color:var(--bad)">${esc(P.plan.error)}</span>`:t?esc(stSummary(P.plan)):'Отметьте группы и укажите коды – появится план.'}${P.dryDone?`<br><span class="chip ok" style="height:auto;white-space:normal">Сухой запуск прошёл, ничего не изменено: ${esc(P.dryDone)}</span> <button class="btn sm ghost" data-a="stDryClear" title="Закрыть итог сухого запуска">Закрыть</button>`:''}</span>
