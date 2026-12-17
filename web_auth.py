@@ -172,6 +172,15 @@ def _page(h, msg="", nxt="/app", code=200):
     _send(h, code, PAGE.replace("%BODY%", body))
 
 
+def _drain(h):
+    n = int(h.headers.get("Content-Length", 0) or 0)
+    while n > 0:
+        chunk = h.rfile.read(min(n, 1 << 20))
+        if not chunk:
+            break
+        n -= len(chunk)
+
+
 def gate(h, method):
     """True – запрос можно обрабатывать дальше; False – ответ уже отправлен (страница входа, отказ, вход/выход)."""
     u = urllib.parse.urlparse(h.path)
@@ -228,8 +237,9 @@ def gate(h, method):
         return True
     if password_set() and logged_in(h):
         return True
+    _drain(h)  # тело запроса вычитываем до ответа: иначе браузер видит обрыв связи, а не отказ входа
     if p.startswith("/api/"):
-        _send(h, 401, json.dumps({"error": "нужен вход", "login": "/login"}, ensure_ascii=False), "application/json")
+        _send(h, 401, json.dumps({"error": "нужен вход: откройте /login и введите пароль", "login": "/login"}, ensure_ascii=False), "application/json")
     else:
         h.send_response(302)
         h.send_header("Location", "/login?next=" + urllib.parse.quote(p + ("?" + u.query if u.query else "")))
