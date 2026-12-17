@@ -9,6 +9,7 @@
 Запуск: LLM_MODEL=qwen3.8:27b python step7b_route.py [число_калибровочных_файлов=400]
 """
 import collections, csv, json, os, random, re, sys, time
+import ai_provider as AP
 from config import OLLAMA_URL
 import requests
 from common import DATA, load_index
@@ -58,7 +59,7 @@ def render(tax, skip_name=None):
 
 
 def call(prompt):
-    r = requests.post(OLLAMA_URL + "/api/chat", timeout=900, json={
+    r = AP.post_chat(timeout=900, json={
         "model": MODEL, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "30m",
         "options": {"temperature": 0, "num_ctx": 8192 if TEXT_CHARS > 3000 else 6144},
         "messages": [{"role": "user", "content": prompt}]})

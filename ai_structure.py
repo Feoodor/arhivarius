@@ -103,7 +103,7 @@ def nodes(rows):
         root = "Хранилище: " + st["name"]
         out[root] = {"path": root, "depth": 0, "files": i["files"], "direct": (i["folders"].get("", [0, 0])[1] if i.get("folders") else 0), "unsorted": False,
                      "pending": 0, "in_model": bool(st["enabled"] and st["in_structure"]), "kind": "storage", "source": st["name"], "role": st["role"],
-                     "on": st["enabled"], "in_structure": st["in_structure"]}
+                     "on": st["enabled"], "in_structure": st["in_structure"], "project": st.get("project") or ""}
         for rel, (t, d) in i.get("folders", {}).items():
             path = root + "/" + rel
             out[path] = {"path": path, "depth": rel.count("/") + 1, "files": t, "direct": d, "unsorted": bool(UNSORTED.search(rel.rsplit("/", 1)[-1])),

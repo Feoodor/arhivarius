@@ -21,7 +21,7 @@ PATH = os.path.join(DATA, "photo_manual_groups.json")
 _lock = threading.RLock()
 CODE_RE = re.compile(r"^[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9\-]{1,23}$")  # латиница или кириллица, цифры, дефис; без пробелов
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-META_KEYS = ("place", "code", "title", "date")
+META_KEYS = ("place", "code", "title", "date", "project")
 
 
 def empty():
@@ -79,6 +79,8 @@ def clean_meta(m):
                 raise ValueError("слишком длинный путь места")
         elif k == "title" and v:
             v = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "-", v)[:120]
+        elif k == "project" and v and not re.fullmatch(r"[a-z0-9_-]{1,30}", v):
+            raise ValueError("код проекта: латиница, цифры, «-» и «_»")
         out[k] = v
     return out
 

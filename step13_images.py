@@ -18,6 +18,7 @@
   python step13_images.py [--model gemma4:12b] [--keys файл] [--out decide_images] [--limit N]
 """
 import base64, collections, ctypes, io, json, os, re, sys, time, unicodedata
+import ai_provider as AP
 import requests
 from PIL import Image, ImageOps
 from PIL import ImageFile
@@ -207,7 +208,7 @@ def call(model, system, user, img_b64):
     thinker = "qwen3" in model
     for attempt in range(3):
         try:
-            r = requests.post(OLLAMA + "/api/chat", timeout=600, json={
+            r = AP.post_chat(timeout=600, json={
                 "model": model, "stream": False, "think": thinker, "format": SCHEMA, "keep_alive": "10m",
                 "options": {"temperature": 0.15 * attempt, "num_predict": 4000 if thinker else 900, "repeat_penalty": 1.0 if thinker else 1.1,
                             "num_ctx": NUM_CTX},

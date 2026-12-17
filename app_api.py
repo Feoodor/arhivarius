@@ -160,6 +160,9 @@ def build():
         import photo_manual as PM
         groups = PC.cluster(out, PC.load_times(DATA), st.get("photo_gap_min"), PM.load())
         PC.annotate(out, groups)
+        import storages as ST
+        for g in groups:  # проект, который предлагает модель (по «belongs» снимков); утверждает человек
+            g["project_suggested"] = ST.project_by_name(g.pop("belongs_suggested", ""))
         for it in out:
             if it.get("step") == "photo":
                 v = it.get("final") or {}
@@ -206,10 +209,24 @@ def slim(it):
     keep = ("key", "id", "name", "root", "folder", "ext", "step", "lane", "rec", "flags", "belongs", "q", "decision", "modified", "size",
             "photo", "photo_group", "auto", "named", "failed")
     o = {k: it.get(k) for k in keep}
+    fin = it.get("final") or {}
+    if it.get("step") == "photo":  # описание картинки от модели зрения: что видно и почему такая папка
+        o["photo_desc"] = {"seen": str(fin.get("seen") or "")[:300], "reason": str(fin.get("reason") or "")[:450],
+                           "event": str(fin.get("event") or ""), "date": str(fin.get("date") or "")}
+
+    def same(v):
+        return all(v.get(k) == fin.get(k) for k in ("name", "folder", "pct", "why"))
+
     for m in ("gemma", "qwen", "haiku", "cloud", "recheck", "final"):
         v = it.get(m)
-        if v:
-            o[m] = {k: v.get(k) for k in ("name", "folder", "pct", "new", "type", "why", "belongs", "event", "seen")}
+        if not v:
+            continue
+        if m != "final" and fin and same(v):
+            continue  # тот же ответ, что и итог: в список не дублируем (в карточке он виден как итог)
+        d = {k: v.get(k) for k in ("name", "folder", "pct", "new", "type", "belongs", "event")}
+        if v.get("why"):
+            d["why"] = str(v["why"])[:200]
+        o[m] = d
     return o
 
 
@@ -1066,7 +1083,7 @@ def shortcut_apply(keys):
 # ---------- маршруты ----------
 STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/html"),
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
-          "/app/sw.js": ("sw.js", "application/javascript"), "/app/favicon.ico": ("favicon.ico", "image/x-icon"), "/app/icon-64.png": ("icon-64.png", "image/png"), "/app/icon-192.png": ("icon-192.png", "image/png"), "/app/icon-256.png": ("icon-256.png", "image/png"), "/app/icon-512.png": ("icon-512.png", "image/png"), "/app/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+          "/app/sw.js": ("sw.js", "application/javascript"), "/app/app.css": ("app.css", "text/css"), "/app/app.js": ("app.js", "application/javascript"), "/app/favicon.ico": ("favicon.ico", "image/x-icon"), "/app/icon-64.png": ("icon-64.png", "image/png"), "/app/icon-192.png": ("icon-192.png", "image/png"), "/app/icon-256.png": ("icon-256.png", "image/png"), "/app/icon-512.png": ("icon-512.png", "image/png"), "/app/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
           "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript"),
           "/app/ai25.js": ("ai25.js", "application/javascript")}
 
@@ -1138,26 +1155,70 @@ def _store_groups(raw):
                 continue
             nm = (it.get("named") or {}).get("name") or (it.get("q") or {}).get("name") or (it.get("final") or {}).get("name") or r.get("name")
             files.append({"key": k, "src": live_exec.where(r), "name": nm, "taken": taken.get(k, "")})
-        out.append({"id": g.get("id", ""), "code": (g.get("code") or "").strip(), "title": g.get("title") or "", "date": (g.get("date") or "").strip(), "files": files})
+        import storages as ST
+        proj = (g.get("project") or "").strip()
+        out.append({"id": g.get("id", ""), "code": (g.get("code") or "").strip(), "title": g.get("title") or "", "date": (g.get("date") or "").strip(),
+                    "project": proj, "store": ST.photo_dir_for(proj) if proj else "", "files": files})
     return out
 
 
+def _merge_store_results(parts, skipped, mode):
+    """Итоги раскладки по нескольким папкам фото (по одной на проект) – одним ответом окну."""
+    tot = {"files": 0, "ok": 0, "already": 0, "missing": 0, "problem": 0, "bytes": 0}
+    out, errs, batches, res = [], [], [], {"done": 0, "failed": 0}
+    free = None
+    for p in parts:
+        for k in tot:
+            tot[k] += int((p.get("totals") or {}).get(k) or 0)
+        out += p.get("groups") or []
+        if not p.get("ok"):
+            errs.append(p.get("error") or "ошибка раскладки")
+        if p.get("batch"):
+            batches.append(p["batch"])
+        for k in res:
+            v = p.get(k) or 0
+            res[k] += len(v) if isinstance(v, list) else int(v)
+        if p.get("free_bytes") is not None:
+            free = p["free_bytes"] if free is None else min(free, p["free_bytes"])
+    for s in skipped:
+        out.append({"id": s["id"], "code": "", "title": "", "folder": "", "files": [], "errors": [s["why"]]})
+    res.update({"ok": not errs and bool(parts), "store": "; ".join(p["store"] for p in parts), "mode": mode, "groups": out, "totals": tot,
+                "skipped": skipped, "free_bytes": free})
+    if errs:
+        res["error"] = "; ".join(errs)
+    elif not parts:
+        res["error"] = "нет групп, которые можно разложить: утвердите проект каждой группы и проверьте папки фото проектов"
+    if batches:
+        res["batch"], res["batches"] = batches[0], batches
+    return res
+
+
 def photo_store_do(j, client_local):
-    """action: plan | apply. apply без «dry: false» и «confirm: true» остаётся сухим запуском; настоящий – только с этого ПК."""
+    """action: plan | apply. Каждая группа уходит в папку фото своего проекта (storages.photo_dir_for); группа без утверждённого
+    проекта или без папки пропускается с причиной. apply без «dry: false» и «confirm: true» остаётся сухим запуском; настоящий – только с этого ПК."""
     import photo_store as PS
     st = settings()
-    store = j.get("store") or st.get("photo_store")
     mode = j.get("mode") or st.get("photo_store_mode") or "copy"
-    groups = _store_groups(j.get("groups"))
-    if j.get("action") == "plan":
-        return PS.plan(store, mode, groups)
-    real = j.get("dry") is False and j.get("confirm") is True
+    real = j.get("action") != "plan" and j.get("dry") is False and j.get("confirm") is True
     if real and not client_local:
         raise ValueError("раскладывать в хранилище можно только на компьютере с программой")
-    res = PS.apply(store, mode, groups, dry=not real)
+    by, skipped = {}, []
+    for g in _store_groups(j.get("groups")):
+        if not g["project"]:
+            skipped.append({"id": g["id"], "why": "проект не утверждён: выберите проект группы"})
+        elif not g["store"]:
+            skipped.append({"id": g["id"], "why": "у проекта не задана папка фото (Настройки → Проекты)"})
+        else:
+            by.setdefault(g["store"], []).append(g)
+    parts = []
+    for store, grs in by.items():
+        if j.get("action") == "plan":
+            parts.append(PS.plan(store, mode, grs))
+        else:
+            parts.append(PS.apply(store, mode, grs, dry=not real))
     if real:
         _cache["sig"] = None
-    return res
+    return _merge_store_results(parts, skipped, mode)
 
 
 def get(p, a, h):
@@ -1406,9 +1467,20 @@ def post(p, h):
                 h._json(AP.test(j.get("p"), j.get("model") or None))
             elif r == "ai/use":
                 pv = j.get("p") or "ollama"
-                if pv != "ollama" and not AP.has_key(pv):
+                if pv not in ("ollama", "custom") and not AP.has_key(pv):
                     raise ValueError("сначала вставьте ключ API")
                 save_settings({"ai_provider": pv, "ai_model": j.get("model", ""), "ai_vision_model": j.get("vision", "")})
+                h._json({"ok": True})
+            elif r == "ai/custom":
+                base = str(j.get("base") or "").strip().rstrip("/")
+                if not re.match(r"^https?://[^\s/]+(/[^\s]*)?$", base):
+                    raise ValueError("адрес: начинается с http:// или https://, например http://192.168.1.20:1234/v1")
+                key = str(j.get("key") or "").strip()
+                if key:
+                    os.makedirs(os.path.join(DATA, "secrets"), exist_ok=True)
+                    open(os.path.join(DATA, "secrets", "ai_key_custom.txt"), "w", encoding="utf-8").write(key)
+                save_settings({"ai_provider": "custom", "ai_custom_base": base, "ai_model": str(j.get("model") or "").strip(),
+                               "ai_vision_model": str(j.get("vision") or "").strip()})
                 h._json({"ok": True})
             elif r == "ai/pull":
                 h._json(AP.pull(j.get("model", "")))

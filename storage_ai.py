@@ -23,6 +23,7 @@
   python storage_ai.py stop                                                остановить после текущего файла
 """
 import datetime, hashlib, ipaddress, json, mimetypes, os, re, shutil, subprocess, sys, threading, time
+import ai_provider as AP
 from urllib.parse import urlparse
 
 import numpy as np
@@ -417,7 +418,7 @@ def local_chat(system, user, schema, model=None, images=None, num_predict=1500, 
         msg = {"role": "user", "content": user}
         if images:
             msg["images"] = images
-        r = requests.post(OLLAMA_URL + "/api/chat", timeout=900, json={
+        r = AP.post_chat(timeout=900, json={
             "model": model, "stream": False, "think": think, "format": schema, "keep_alive": "30m",
             "options": {"temperature": 0.2 * attempt, "num_predict": num_predict, "repeat_penalty": 1.1, "num_ctx": num_ctx or S8.NUM_CTX},
             "messages": [{"role": "system", "content": system}, msg]})
