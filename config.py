@@ -33,8 +33,46 @@ DEFAULTS = {
 LEGACY_ENV = {"data_dir": "ARCHIVARIUS_DATA"}
 
 
+def user_config_path():
+    """Файл настроек, который пишет сама программа (папки этого компьютера): %LOCALAPPDATA%\\Arhivarius\\config.json."""
+    return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Arhivarius", "config.json")
+
+
+def config_path():
+    if os.environ.get("ARH_CONFIG"):
+        return os.environ["ARH_CONFIG"]
+    if os.path.isfile(user_config_path()):
+        return user_config_path()
+    return os.path.join(HERE, "config.json")
+
+
+def save_user_config(values):
+    """Сохранить папки, выбранные в программе, в user_config_path(). Остальные ключи – из текущего файла настроек.
+    Пустое значение убирает ключ: путь тогда ищется сам (для mount) или берётся значение по умолчанию."""
+    base = dict(_file_values())
+    for k, v in values.items():
+        if v:
+            base[k] = v
+        else:
+            base.pop(k, None)
+    path = user_config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(base, f, ensure_ascii=False, indent=1)
+    return path
+
+
+def _user_values():
+    path = user_config_path()
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8-sig") as f:
+        data = json.load(f)
+    return {k.lower(): v for k, v in data.items() if not k.startswith("_") and isinstance(v, str) and v}
+
+
 def _file_values():
-    path = os.environ.get("ARH_CONFIG") or os.path.join(HERE, "config.json")
+    path = config_path()
     if not os.path.isfile(path):
         return {}
     with open(path, encoding="utf-8-sig") as f:
@@ -73,16 +111,34 @@ def detect_mount(drives=None):
     return best
 
 
+SOURCES = {}  # откуда взято каждое значение: для экрана «Папки программы»
+
+
 def load():
     """Словарь всех значений с учётом окружения и config.json. Вызывается один раз при импорте."""
-    vals, file_vals = dict(DEFAULTS), _file_values()
+    vals, file_vals, user_vals = dict(DEFAULTS), _file_values(), _user_values()
+    SOURCES.clear()
     for k in DEFAULTS:
         vals[k] = file_vals.get(k, vals[k])
+        SOURCES[k] = "config.json рядом с программой" if k in file_vals else "по умолчанию"
         env = os.environ.get("ARH_" + k.upper()) or os.environ.get(LEGACY_ENV.get(k, ""))
         if env:
             vals[k] = env
-    if not (os.environ.get("ARH_MOUNT") or file_vals.get("mount")):  # путь не задан явно – ищем сами
-        vals["mount"] = detect_mount() or vals["mount"]
+            SOURCES[k] = "переменная ARH_" + k.upper()
+        if k in user_vals:  # выбрано в самой программе – важнее переменных окружения
+            vals[k] = user_vals[k]
+            SOURCES[k] = "настройки программы"
+    if "data_dir" in user_vals and "secrets_dir" not in user_vals:  # секреты переезжают вместе с папкой данных
+        vals["secrets_dir"] = _join(vals["data_dir"], "secrets")
+        SOURCES["secrets_dir"] = "папка данных"
+    elif not (os.environ.get("ARH_SECRETS_DIR") or file_vals.get("secrets_dir")):  # секреты – внутри папки данных
+        vals["secrets_dir"] = _join(vals["data_dir"], "secrets")
+        SOURCES["secrets_dir"] = "папка данных"
+    if "mount" not in user_vals and not (os.environ.get("ARH_MOUNT") or file_vals.get("mount")):  # путь не задан – ищем на этом компьютере
+        found = detect_mount()
+        if found:
+            vals["mount"] = found
+            SOURCES["mount"] = "найдено на этом компьютере"
     ai = vals["ai_dir"]
     for k, parts in (("paddle_py", ("venvs", "paddleocr", "Scripts", "python.exe")),
                      ("paddle_cache", ("paddlex-cache",)), ("hf_home", ("huggingface",))):

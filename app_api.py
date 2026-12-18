@@ -1260,6 +1260,43 @@ def photo_store_do(j, client_local):
     return _merge_store_results(parts, skipped, mode)
 
 
+_PATHS = {"changed": False}
+
+
+def paths_state():
+    """Папки программы: что сейчас используется, откуда взято и что нашлось на этом компьютере."""
+    import config as CFG
+    out = {}
+    for k in ("data_dir", "mount", "ai_dir", "secrets_dir"):
+        out[k] = {"value": CFG._V[k], "source": CFG.SOURCES.get(k, "по умолчанию")}
+    out["mount_detected"] = CFG.detect_mount()
+    out["config_file"] = CFG.user_config_path()
+    out["restart_needed"] = _PATHS["changed"]
+    return out
+
+
+def paths_save(j):
+    """Сохранить выбранные папки. Программа читает их при запуске, поэтому нужен перезапуск."""
+    import config as CFG
+    data = (j.get("data_dir") or "").strip()
+    mount = (j.get("mount") or "").strip()
+    ai = (j.get("ai_dir") or "").strip()
+    if not data:
+        return {"ok": False, "error": "Укажите папку данных программы."}
+    try:
+        os.makedirs(data, exist_ok=True)
+    except OSError as e:
+        return {"ok": False, "error": "Не удалось создать папку данных: %s" % e}
+    if mount and not os.path.isdir(mount):
+        return {"ok": False, "error": "Папка общих дисков не найдена: %s" % mount}
+    if ai and not os.path.isdir(ai):
+        return {"ok": False, "error": "Папка ИИ не найдена: %s" % ai}
+    CFG.save_user_config({"data_dir": data, "mount": mount, "ai_dir": ai})
+    _PATHS["changed"] = True
+    return {"ok": True, "restart_needed": True,
+            "note": "Сохранено. Чтобы папки применились, закройте программу и откройте её снова. Данные при смене папки сами не переезжают."}
+
+
 def get(p, a, h):
     """True – ответили; False – не наш адрес."""
     if p in STATIC:
@@ -1274,6 +1311,9 @@ def get(p, a, h):
         return False
     r = p[len("/api/app/"):]
     if ai24_api.get(r, a, h):  # 2.4.0: связи, хранилища, структура ИИ
+        return True
+    if r == "paths":
+        h._json(paths_state())
         return True
     if r == "items":
         d = data()
@@ -1403,6 +1443,9 @@ def post(p, h):
         return True
     j = json.loads(h.rfile.read(n) or b"{}")
     if ai24_api.post(r, j, h):  # 2.4.0: связи, хранилища, структура ИИ, пропуск дня, встроить уроки
+        return True
+    if r == "paths":
+        h._json(paths_save(j))
         return True
     if r == "settings":
         try:
