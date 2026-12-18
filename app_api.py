@@ -702,18 +702,32 @@ def _ready_paths(paths, wait=40):
     return out
 
 
+def _on_mount(p):
+    """Проводник отдаёт путь через ссылку вида E:\\Google Drive (…)\\Общие диски, которую программа открыть не может.
+    Тот же файл лежит в MOUNT: берём путь оттуда."""
+    if not p or os.path.normcase(p).startswith(os.path.normcase(MOUNT) + os.sep):
+        return p
+    tag = (os.sep + os.path.basename(MOUNT.rstrip("\\/")) + os.sep).lower()
+    i = p.lower().find(tag)
+    if i < 0:
+        return p
+    cand = os.path.join(MOUNT, p[i + len(tag):])
+    return cand if os.path.exists(cand) else p
+
+
 def menu_send(mode, paths):
     if mode not in MENU_VERBS:
         raise ValueError("неизвестное действие меню: " + str(mode))
-    paths = [os.path.abspath(str(p).strip().strip('"')) for p in (paths or []) if str(p).strip()]
+    paths = [_on_mount(os.path.abspath(str(p).strip().strip('"'))) for p in (paths or []) if str(p).strip()]
     if mode == "folder":
         if not paths or not os.path.isdir(paths[0]):
             raise ValueError("папка не найдена")
         job = sort_folder(paths[0], model=settings().get("menu_model") or "")
         return {"ok": True, "open": True, "job": job.get("id")}
+    asked = paths
     paths = _ready_paths(paths)
     if not paths:
-        raise ValueError("файл не найден (или Google Диск ещё не загрузил его – повторите через минуту)")
+        raise ValueError("файл «%s» не найден (или Google Диск ещё не загрузил его – повторите через минуту)" % os.path.basename(asked[0]))
     with _lock:
         g = _menu.get(mode)
         first = g is None
@@ -780,7 +794,16 @@ def _menu_icon():
     for p in (os.path.join(HERE, "packaging", "arhivarius.ico"), os.path.join(os.path.dirname(sys.executable), "arhivarius.ico")):
         if os.path.exists(p):
             return p
-    return ""
+    return sys.executable if getattr(sys, "frozen", False) else ""  # значок есть в самой программе
+
+
+def menu_refresh():
+    """После обновления программы значок и путь команды в реестре могли устареть: если меню включено, пишем их заново."""
+    try:
+        if os.name == "nt" and menu_status().get("installed"):
+            menu_install(True)
+    except Exception as e:
+        print("меню проводника не обновлено:", e)
 
 
 def menu_status():

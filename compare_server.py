@@ -1042,6 +1042,11 @@ def main():
             ensure_worker()
     except Exception as e:
         print("воркер повторного разбора не запущен:", e)
+    try:
+        import app_api
+        app_api.menu_refresh()
+    except Exception as e:
+        print("меню проводника не обновлено:", e)
     print("адрес http://localhost:%d" % PORT)
     ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
 
