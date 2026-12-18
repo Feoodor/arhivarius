@@ -600,14 +600,25 @@ function v_shortcuts(){
 }
 
 /* ---------- Настройки ---------- */
+function pathsCard(){
+  const P=S.paths;if(!P)return '<div class="set"><div class="d">Загружаю папки…</div></div>';
+  const row=(k,t,d,extra='')=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}<br><span class="faint" style="font-size:12px">Сейчас: ${esc(P[k].value||'не задано')} · ${esc(P[k].source)}</span></div><div class="c" style="min-width:340px"><div class="pick"><input class="inp" id="path_${k}" value="${esc(P[k].value||'')}"><button class="btn" data-a="fsPick" data-t="path_${k}">Выбрать…</button>${extra}</div></div></div>`;
+  return row('data_dir','Папка данных','Индекс, решения, журналы и настройки. При смене папки данные сами не переезжают – перенесите их вручную.')
+    +row('mount','Общие диски Google','Папка «Общие диски» на этом компьютере. Пусто – программа найдёт её сама.','<button class="btn" data-a="pathsDetect">Найти автоматически</button>')
+    +row('ai_dir','Папка ИИ на компьютере','Нужна только для локального ИИ. Если не используете – оставьте пустой.')
+    +`<div class="set"><div><b>Сохранить папки</b></div><div class="d">${P.restart_needed?'Сохранено. Чтобы папки применились, закройте программу и откройте её снова.':'Изменения применятся после перезапуска программы.'}</div><div class="c"><button class="btn pri" data-a="pathsSave">Сохранить</button></div></div>`;
+}
 function v_settings(){
   if(!S.ai&&!S._aiL){S._aiL=1;aiLoad().then(()=>{if(S.view==='settings')softRender()})}
   if(!S.auth&&!S._auL){S._auL=1;authLoad()}
   if(!S.menuSt&&!S._mnL&&LOCALWIN){S._mnL=1;api('/api/app/menu/status').then(d=>{S.menuSt=d;if(S.view==='settings')softRender()})}
   const s=S.settings,L=look();
+  if(!S.paths&&!S._pthL){S._pthL=1;api('/api/app/paths').then(d=>{S.paths=d;if(S.view==='settings')softRender()})}
   const tog=(k,t,d)=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><button class="switch ${s[k]!==false&&s[k]?'on':''}" data-a="setTog" data-k="${k}" role="switch" aria-label="${esc(t)}"></button></div></div>`;
   const num=(k,t,d,min,max,step=1,suf='%')=>`<div class="set"><div><b>${t}</b></div><div class="d">${d}</div><div class="c"><input type="range" class="rng" min="${min}" max="${max}" step="${step}" value="${s[k]??''}" data-set="${k}"><b style="width:48px;text-align:right" id="v_${k}">${s[k]??''}${suf}</b></div></div>`;
   return `<div class="top"><div><h1>Настройки</h1><p class="sub">Сохраняются сразу.</p></div><div class="sp"></div><button class="btn pri" data-a="tour">${ic('eye')}Как это работает</button></div>
+  <h2>Папки программы</h2>
+  ${pathsCard()}
   <h2>Вид</h2>
   <div class="set"><div><b>Тема</b></div><div class="d">«Как в системе» следует настройке Windows или Android.</div><div class="c"><div class="seg">${[['system','Как в системе'],['light','Светлая'],['dark','Тёмная']].map(o=>`<button class="${L.theme===o[0]?'on':''}" data-a="look" data-k="theme" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
   <div class="set"><div><b>Стиль</b></div><div class="d">Notion – по умолчанию. Остальные варианты – в <a href="/app/styles" target="_blank">галерее стилей</a>.</div><div class="c"><div class="seg">${[['notion','Notion'],['apple','iOS'],['linear','Linear'],['icon','Иконопись']].map(o=>`<button class="${L.style===o[0]?'on':''}" data-a="look" data-k="style" data-v="${o[0]}">${o[1]}</button>`).join('')}</div></div></div>
@@ -1318,6 +1329,8 @@ document.addEventListener('click',async e=>{
    openFile:()=>openFile(a.dataset.k,a.dataset.id),revealFile:()=>openFile(a.dataset.k,'',true),
    analyze:async()=>{a.disabled=true;a.textContent='Запускаю…';const r=await api('/api/app/inbox/analyze',{batch:a.dataset.b});if(r.error)toast('Не запустилось: '+r.error,'bad');S.inbox=null;loadInbox()},
    fsPick:()=>fsPick(a.dataset.t),
+    pathsSave:async()=>{const v={data_dir:($('#path_data_dir')||{}).value||'',mount:($('#path_mount')||{}).value||'',ai_dir:($('#path_ai_dir')||{}).value||''};const r=await api('/api/app/paths',v);if(r.error||r.ok===false){toast(r.error||'Не сохранилось','bad');return}S.paths=Object.assign({},S.paths,{restart_needed:true});toast(r.note||'Сохранено');softRender()},
+    pathsDetect:async()=>{const d=await api('/api/app/paths');const el=$('#path_mount');if(d.mount_detected&&el){el.value=d.mount_detected;toast('Нашла: '+d.mount_detected)}else toast('Общие диски не найдены – выберите папку вручную','bad')},
    fsGo:()=>api('/api/app/fs?path='+encodeURIComponent(a.dataset.p||'')).then(d=>closeModal().then(()=>fsPickDraw(d))),
    fsChoose:()=>{const p=(S._fs||{}).path||'';closeModal().then(()=>{const el=$('#'+S._fsT);if(el){el.value=p;el.dispatchEvent(new Event('change',{bubbles:true}))}if(S._fsT==='sortPath')S.sortPath=p;if(S._fsT==='sortEtalon')S.sortEtalon=p})},
    sortFolder:()=>sortFolder(a),

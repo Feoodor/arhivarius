@@ -24,7 +24,7 @@ def run_script():
 
 
 def setup_env():
-    for cand in (os.path.join(APPDIR, "config.json"), os.path.join(LOCAL, "config.json")):
+    for cand in (os.path.join(LOCAL, "config.json"), os.path.join(APPDIR, "config.json")):  # настройки, выбранные в программе, главнее
         if not os.environ.get("ARH_CONFIG") and os.path.isfile(cand):
             os.environ["ARH_CONFIG"] = cand
     sys.path.insert(0, HERE)
