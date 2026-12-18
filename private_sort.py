@@ -171,6 +171,36 @@ def items(job):
     return out
 
 
+def skipped(job):
+    p = os.path.join(jdir(job), "skip.json")
+    return set(json.load(open(p, encoding="utf-8"))) if os.path.exists(p) else set()
+
+
+def skip_file(job, rel):
+    s = skipped(job) | {rel}
+    json.dump(sorted(s), open(os.path.join(jdir(job), "skip.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def skip_all(job):
+    if not job or not job.get("id"):
+        raise ValueError("задания нет")
+    s = skipped(job["id"]) | set(pending(job))
+    json.dump(sorted(s), open(os.path.join(jdir(job["id"]), "skip.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def pending(job):
+    """Файлы очереди, которые ещё не разобраны и не убраны из разбора (показ в списке)."""
+    queue = job.get("queue")
+    if queue is None:
+        try:
+            queue = [rel for _, rel, _ in collect(job)]
+        except OSError:
+            return []
+    done = {r.get("rel") for r in items(job["id"])}
+    sk = skipped(job["id"])
+    return [rel for rel in queue if rel not in done and rel not in sk]
+
+
 # ---------- сбор файлов ----------
 def seven():
     for p in SEVEN:
@@ -267,7 +297,17 @@ def doc_text(path):
         if ext in (".html", ".htm"):
             t = re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", "", t))
     t = re.sub(r"[ \t]+", " ", re.sub(r"\n{3,}", "\n\n", t or "")).strip()
-    return t, scan
+    return t, scan or (ext == ".pdf" and not text_ok(t))
+
+
+def text_ok(t):
+    """Текст читаемый: достаточно длинный, почти весь из букв, цифр и знаков, есть русские слова.
+    Испорченный текстовый слой PDF (шрифт без кодировки) и пустой OCR сюда не проходят."""
+    s = re.sub(r"\s", "", t or "")
+    if len(s) < 40:
+        return False
+    good = sum(1 for c in s if (c.isascii() and c.isalnum()) or c in ".,;:()-–—«»\"'/%№!?" or "А" <= c <= "я" or c in "ЁёІіЎў")
+    return good / len(s) >= 0.9 and len(re.findall(r"[А-Яа-яЁё]{3,}", t)) >= 5
 
 
 def ocr_pdf(path, pages=3):
@@ -403,7 +443,7 @@ def run_job(job, brain):
     queue = [(p, rel, "") for p, rel, _ in files]
     n = 0
     seen = []
-    job.update(state="идёт", total=len(queue), note="")
+    job.update(state="идёт", total=len(queue), note="", queue=[rel for _, rel, _ in queue])
     save_job(job)
     while queue:
         if os.path.exists(os.path.join(jdir(job["id"]), "stop")):
@@ -415,6 +455,10 @@ def run_job(job, brain):
         pkey = f"{job['id']}:{n}"
         kind = kind_of(path)
         name = os.path.basename(path)
+        if rel in skipped(job["id"]):
+            job["done"] = n
+            save_job(job)
+            continue
         rec = {"pkey": pkey, "n": n, "src": path, "rel": rel, "name": name, "archive": arch, "kind": kind,
                "size": os.path.getsize(path), "issues": name_check.issues(name, "image" if kind == "image" else "doc" if kind == "doc" else "other")}
         if kind == "archive":  # распаковать сразу: содержимое – в очередь следом за архивом
@@ -470,10 +514,15 @@ def run_job(job, brain):
                     text = ocr_pdf(path) or text
                     rec["ocr"] = True
                 rec["text_head"] = text[:3000]
-                gpu_wait(job)
-                job.update(state="идёт", note="модель думает: " + name)
-                save_job(job)
-                rec["proposal"] = brain.doc(r, text, sib, extra)
+                if not text_ok(text):
+                    rec["text_head"] = ""
+                    rec["proposal"] = {"action": "leave", "name": "", "folder": "", "pct": 0,
+                                       "why": "Текст документа не распознан (испорченный слой или пустой скан). Назовите и положите вручную."}
+                else:
+                    gpu_wait(job)
+                    job.update(state="идёт", note="модель думает: " + name)
+                    save_job(job)
+                    rec["proposal"] = brain.doc(r, text, sib, extra)
             elif kind == "image":
                 gpu_wait(job)
                 job.update(state="идёт", note="модель смотрит картинку: " + name)

@@ -360,7 +360,12 @@ def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=
         if r.status_code == 402:
             raise RuntimeError("На счёте OpenRouter закончились деньги – пополните баланс.")
         r.raise_for_status()
-        txt = (r.json()["choices"][0]["message"].get("content") or "").strip()
+        choice = r.json()["choices"][0]
+        txt = (choice["message"].get("content") or "").strip()
+        if not txt:  # рассуждения модели съели лимит токенов: повторить с бо́льшим лимитом
+            last = RuntimeError("пустой ответ модели (причина: %s)" % choice.get("finish_reason"))
+            body["max_tokens"] = min(body["max_tokens"] * 2, 8000)
+            continue
         txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt)
         try:
             return json.loads(txt)

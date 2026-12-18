@@ -3,14 +3,14 @@
 Берёт из extract.jsonl файлы со статусом needs_ocr (PDF без текстового слоя),
 рендерит страницы и просит модель переписать текст дословно. Результат дописывает
 в DATA/text/<id>.txt и в DATA/ocr.jsonl. Возобновляемый.
-Переменные: OCR_MODEL (по умолчанию qwen3-vl:8b), OCR_MAX_PAGES (по умолчанию 40).
+Переменные: OCR_MODEL (по умолчанию gemma4:12b – стоит на ПК отдела), OCR_MAX_PAGES (по умолчанию 40).
 """
 import base64, json, os, re, time
 from config import OLLAMA_URL
 import fitz, requests
 from common import DATA, load_index
 
-MODEL = os.environ.get("OCR_MODEL", "qwen3-vl:8b")
+MODEL = os.environ.get("OCR_MODEL", "gemma4:12b")
 MAX_PAGES = int(os.environ.get("OCR_MAX_PAGES", 40))
 OUT = os.path.join(DATA, "ocr.jsonl")
 PROMPT = ("Перепиши весь текст с этой страницы документа дословно, сохраняя порядок строк. "

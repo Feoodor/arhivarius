@@ -479,7 +479,8 @@ def inbox(include_hidden=False):
                     except Exception:
                         pass
                 r.pop("text_head", None)  # текст не нужен в списке
-            out.append({"id": b, "batch": b, "folder": rel, "files": files, "job": job, "items": its})
+            out.append({"id": b, "batch": b, "folder": rel, "files": files, "job": job, "items": its,
+                        "pending": P.pending(job) if job else []})
     inbox_rel = settings()["inbox_folder"].rstrip("/")
     fresh = time.strftime("%Y%m%d", time.localtime(time.time() - 14 * 86400))
     ext = []

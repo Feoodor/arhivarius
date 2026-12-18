@@ -378,7 +378,7 @@ def build_user(r, text, neighbors, siblings, tree, proposed, extra=""):
 def call(system, user):
     import ai_provider as AP
     if AP.provider() != "ollama":  # облачный ИИ по ключу API («Настройки → Настроить ИИ»)
-        return AP.chat_json("Ты архивариус. Следуй правилам полностью.\n\n" + system, user, SCHEMA)
+        return AP.chat_json("Ты архивариус. Следуй правилам полностью.\n\n" + system, user, SCHEMA, max_tokens=4000)
     for attempt in range(3):  # изредка ответ обрывается (зацикленное рассуждение) – повтор с небольшой температурой
         r = AP.post_chat(timeout=900, json={  # 15 минут: зависший запрос не должен держать разбор час
             "model": MODEL, "stream": False, "think": False, "format": SCHEMA, "keep_alive": "60m",

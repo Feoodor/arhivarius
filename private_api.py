@@ -242,6 +242,15 @@ def post(p, j):
     if p == "/api/private/stop":
         open(os.path.join(P.jdir(j["job"]), "stop"), "w").write("1")
         return {"ok": True}
+    if p == "/api/private/skip":
+        if j.get("all"):
+            job = P.job_of(j["job"])
+            P.skip_all(job)
+            if job.get("state") == "идёт":
+                open(os.path.join(P.jdir(j["job"]), "stop"), "w").write("1")
+        else:
+            P.skip_file(j["job"], j["rel"])
+        return {"ok": True}
     if p == "/api/private/resume":
         try:
             os.remove(os.path.join(P.jdir(j["job"]), "stop"))
