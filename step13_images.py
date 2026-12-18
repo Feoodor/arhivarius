@@ -130,6 +130,28 @@ def ps_models():
         return None
 
 
+_ollama_started = [0.0]
+
+
+def start_ollama():
+    """Запускает «ollama serve» на этом компьютере, если Ollama не отвечает. Не чаще раза в две минуты; чужой адрес не трогаем."""
+    from urllib.parse import urlparse
+    u = urlparse(OLLAMA)
+    if os.name != "nt" or (u.hostname or "") not in ("localhost", "127.0.0.1"):
+        return False
+    if time.time() - _ollama_started[0] < 120:
+        return False
+    _ollama_started[0] = time.time()
+    exe = os.environ.get("ARH_OLLAMA_EXE") or os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
+    if not os.path.isfile(exe):
+        return False
+    env = dict(os.environ, OLLAMA_HOST="127.0.0.1:%d" % (u.port or 11434))
+    import subprocess
+    subprocess.Popen([exe, "serve"], env=env, creationflags=0x08000000 | 0x00000008,  # без окна, отдельно от программы
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    return True
+
+
 def recheck_queue():
     try:
         return [l.strip() for l in open(os.path.join(DATA, "recheck_queue.txt"), encoding="utf-8") if l.strip()]

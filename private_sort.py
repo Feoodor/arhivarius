@@ -291,6 +291,8 @@ def gpu_wait(job):
             why = "идёт конвейер"
         else:
             ms = I.ps_models()
+            if ms is None:
+                I.start_ollama()
             why = "Ollama не отвечает" if ms is None else ""
         if not why:
             return
