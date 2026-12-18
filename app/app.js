@@ -473,7 +473,7 @@ function v_inbox(){
     h+=`<div class="list">`+its.map(r=>{const p=pvProp(r);const d=r.decision;const done=d&&d.decision!=='undo';const how=d&&d.exec&&d.exec.how;
       const st=!done?'':d.exec&&d.exec.planned?['warn','Решение записано – перенос кнопкой «Перенести сейчас»']:d.exec&&d.exec.ok===false?['bad','Не выполнено: '+(d.exec.note||'')]:d.decision==='quarantine'?['ok',d.exec&&d.exec.how==='skip'?'Не берём в архив':'Удалено (в карантин)']:['ok',how==='copy'?'Скопировано':'Перенесено'];
       return `<div class="row" data-job="${esc(job.id)}" data-pk="${esc(r.pkey)}"><span class="cbx" aria-hidden="true" style="visibility:hidden"></span>${ficon({key:'',name:r.name})}
-       <div class="rm"><div class="rold" title="${esc(r.src||r.rel||r.name)}">Оригинал: ${esc(r.rel||r.name)}</div><div class="rnew">${nameHTML(p.name||r.name)}</div><div class="rfold">${ic('folder')}${crumbs(done&&d.exec&&d.exec.to?d.exec.to.split('/').slice(0,-1).join('/'):p.folder)}</div>
+       <div class="rm"><div class="rold" title="${esc(r.src||r.rel||r.name)}">Оригинал: ${esc(r.rel||r.name)}</div><div class="rnew">${nameHTML(p.name||r.name)}</div><div class="rfold">${ic('folder')}${job.menu==='rename'&&!p.folder&&!(done&&d.exec&&d.exec.to)?'<span class="faint">остаётся в своей папке</span>':crumbs(done&&d.exec&&d.exec.to?d.exec.to.split('/').slice(0,-1).join('/'):p.folder)}</div>
        ${p.why?`<div class="faint" style="font-size:12px;margin-top:3px">${esc(p.why)}</div>`:''}${r.q&&r.q.checks.length&&!done?`<div class="rchips">${chips(r.q)}</div>`:''}${st?`<div class="rchips"><span class="chip ${st[0]}">${esc(st[1])}</span></div>`:''}</div>
        ${ring(p.pct)}<div class="ract">${done?`<button class="ib" data-a="pvUndo" title="Отменить">${ic('undo')}<span>Отменить</span></button>`:`<button class="ib ok" data-a="pvAccept" title="${EX()?'Принять и выполнить':'Принять (перенос – позже)'}">${ic('check')}<span>Принять</span></button><button class="ib" data-a="pvEdit" title="Изменить">${ic('edit')}<span>Изменить</span></button><button class="ib del" data-a="pvQuar" title="${b.external?'Не брать в архив':'Удалить: в карантин, вернуть можно из журнала'}">${ic('trash')}<span>${b.external?'Не брать':'Удалить'}</span></button>`}</div></div>`}).join('')+`</div>`;
   }
@@ -1250,7 +1250,7 @@ document.addEventListener('click',async e=>{
   if(ext&&LOCALWIN){e.preventDefault();const r=await api('/api/app/open?url='+encodeURIComponent(ext.href));if(!r||!r.ok)window.open(ext.href,'_blank','noopener');return}
   const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go);return}
   const a=e.target.closest('[data-a]');if(!a)return;
-  const A=a.dataset.a;const row=a.closest('[data-k]');const it=row&&S.byKey.get(row.dataset.k);
+  const A=a.dataset.a;const row=a.closest('[data-k],[data-pk]');const it=row&&S.byKey.get(row.dataset.k);
   const run={
    palette,help,moreSheet,closeModal,theme:toggleTheme,moveSure,tour:()=>tour(0),aiWizard:()=>aiWizard(),
    webPass,webLogout:()=>api('/auth/logout',{}).then(()=>location.href='/login'),webClear:()=>confirmDlg('Закрыть доступ из интернета?','<p class="muted">Пароль удалится, все входы с телефонов сбросятся. На этом компьютере всё работает как раньше.</p>','Закрыть',async()=>{await api('/api/app/auth/clear',{});toast('Доступ из интернета закрыт');authLoad()}),
@@ -1332,7 +1332,7 @@ document.addEventListener('click',async e=>{
    pvAccept:()=>pvDecide(row,'move'),pvUndo:()=>pvDecide(row,'undo'),pvQuar:()=>pvDecide(row,'quarantine'),
    pvStop:async()=>{await api('/api/private/stop',{job:a.dataset.job});toast('Разбор остановится после текущего файла');loadInbox()},
    pvResume:async()=>{const r=await api('/api/private/resume',{job:a.dataset.job});if(r.error)toast('Не продолжилось: '+r.error,'bad');loadInbox()},
-   pvAll:()=>{const b=S.inbox.batches.find(x=>x.job&&x.job.id===a.dataset.job);if(!b)return;const its=b.items.filter(r=>(!r.decision||r.decision.decision==='undo')&&pvProp(r).folder);
+   pvAll:()=>{const b=S.inbox.batches.find(x=>x.job&&x.job.id===a.dataset.job);if(!b)return;const its=b.items.filter(r=>(!r.decision||r.decision.decision==='undo')&&(b.job.menu==='rename'||pvProp(r).folder));
      const cp=b.external&&b.copy;const verb=EX()?(cp?'Скопировать':'Перенести'):'Принять';
      confirmDlg(`${verb} ${plural(its.length,'файл','файла','файлов')}?`,`<p class="muted" style="margin-top:0">Имена и папки – как предложено (с исправлениями проверки). ${EX()?(cp?'Оригиналы остаются на месте.':'Всё записывается в журнал и отменяется.'):'Решения запишутся, выполнение – кнопкой «Перенести сейчас».'}</p><div class="prev" style="max-height:240px">${its.slice(0,40).map(r=>{const p=pvProp(r);return esc(p.name||r.name)+'\n   → '+esc(p.folder)}).join('\n')}${its.length>40?'\n… и ещё '+(its.length-40):''}</div>`,`${verb} ${its.length}`,async()=>{
        const res=await api('/api/private/decide',{job:b.job.id,exec:EX(),items:its.map(r=>{const p=pvProp(r);return {pkey:r.pkey,decision:'move',name:p.name||r.name,folder:p.folder}})});
