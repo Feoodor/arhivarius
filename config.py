@@ -48,6 +48,31 @@ def _join(base, *parts):
     return sep.join([base.rstrip("\\/")] + list(parts))
 
 
+DRIVE_NAMES = ("Общие диски", "Shared drives")
+
+
+def detect_mount(drives=None):
+    """Каталог «Общие диски» Google Диска на этом компьютере. Дисков может быть несколько (G:\\ и ссылка
+    E:\\Google Drive (…) для разных аккаунтов): берём тот, где больше общих дисков. Нет ни одного – пусто."""
+    if drives is None:
+        if os.name != "nt":
+            return ""
+        drives = ["%s:\\" % c for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.isdir("%s:\\" % c)]
+    best, best_n = "", 0
+    for root in drives:
+        try:
+            cands = [os.path.join(root, n) for n in DRIVE_NAMES]
+            cands += [os.path.join(root, d, n) for d in os.listdir(root) if d.lower().startswith("google drive") for n in DRIVE_NAMES]
+            for c in cands:
+                if os.path.isdir(c):
+                    n = sum(1 for e in os.scandir(c) if e.is_dir())
+                    if n > best_n:
+                        best, best_n = c, n
+        except OSError:
+            continue
+    return best
+
+
 def load():
     """Словарь всех значений с учётом окружения и config.json. Вызывается один раз при импорте."""
     vals, file_vals = dict(DEFAULTS), _file_values()
@@ -56,6 +81,8 @@ def load():
         env = os.environ.get("ARH_" + k.upper()) or os.environ.get(LEGACY_ENV.get(k, ""))
         if env:
             vals[k] = env
+    if not (os.environ.get("ARH_MOUNT") or file_vals.get("mount")):  # путь не задан явно – ищем сами
+        vals["mount"] = detect_mount() or vals["mount"]
     ai = vals["ai_dir"]
     for k, parts in (("paddle_py", ("venvs", "paddleocr", "Scripts", "python.exe")),
                      ("paddle_cache", ("paddlex-cache",)), ("hf_home", ("huggingface",))):
