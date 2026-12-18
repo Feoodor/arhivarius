@@ -19,7 +19,11 @@ _lk = threading.Lock()
 # ---------- живой список папок ----------
 def _scan():
     known, counts = set(), {}
-    for d in sorted(os.listdir(MOUNT)):
+    try:
+        names = sorted(os.listdir(MOUNT))
+    except OSError:  # диск недоступен в этом сеансе (WinError 448): список пуст, программа продолжает работать
+        return known, counts
+    for d in names:
         top = os.path.join(MOUNT, d)
         if not os.path.isdir(top):
             continue

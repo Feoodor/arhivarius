@@ -131,7 +131,11 @@ def other_drives():
     """Папки остальных общих дисков (по Диску для компьютера): {«Диск/путь»: число файлов в папке}."""
     from common import MOUNT
     out = {}
-    for d in sorted(os.listdir(MOUNT)):
+    try:
+        names = sorted(os.listdir(MOUNT))
+    except OSError:  # точка подключения Диска недоступна в этом сеансе (WinError 448): без других дисков, а не падение сервера
+        return out
+    for d in names:
         if d.startswith("Основной архив") or not os.path.isdir(os.path.join(MOUNT, d)):
             continue
         for root, dirs, files in os.walk(os.path.join(MOUNT, d)):
