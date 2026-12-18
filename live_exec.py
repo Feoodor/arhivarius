@@ -8,7 +8,7 @@
 при поиске, где файл сейчас.
 """
 import datetime, errno, json, os, re, shutil, threading
-from common import DATA, MOUNT, remap_folder
+from common import DATA, MOUNT, remap_folder, on_mount
 
 LIVE = os.path.join(DATA, "live_actions.jsonl")
 QUAR = "_Карантин_Архивариус"
@@ -25,7 +25,7 @@ def where(r):
     for j in _rows(os.path.join(DATA, "actions.jsonl")) + _rows(LIVE):
         if j.get("key") == r["key"] and j.get("op") in ("move", "quarantine", "back") and j.get("to"):
             cur = j["to"]
-    return cur
+    return on_mount(cur)
 
 
 def where_map():
@@ -33,7 +33,7 @@ def where_map():
     last = {}
     for j in _rows(os.path.join(DATA, "actions.jsonl")) + _rows(LIVE):
         if j.get("op") in ("move", "quarantine", "back") and j.get("to"):
-            last[j.get("key")] = j["to"]
+            last[j.get("key")] = on_mount(j["to"])
     return last
 
 
@@ -42,10 +42,11 @@ def moved_keys():
     for j in _rows(os.path.join(DATA, "actions.jsonl")) + _rows(LIVE):
         if j.get("op") in ("move", "quarantine", "back"):
             st[j["key"]] = j
-    return {k: j["to"] for k, j in st.items() if j["op"] != "back"}
+    return {k: on_mount(j["to"]) for k, j in st.items() if j["op"] != "back"}
 
 
 def _do(r, src, dst, op, reason):
+    src, dst = on_mount(src), on_mount(dst)
     if os.path.normcase(os.path.abspath(src)) == os.path.normcase(os.path.abspath(dst)):
         return {"ok": True, "note": "файл уже на месте", "to": dst}
     if not os.path.isfile(src):

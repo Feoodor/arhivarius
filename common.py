@@ -26,6 +26,26 @@ MD5_RE = re.compile(rb"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 _REN = {"t": None, "map": []}
 
 
+def on_mount(p, mount=None):
+    """Один и тот же Диск виден по разным путям: G:\\Общие диски и E:\\Google Drive (…)\\Общие диски (ссылка на тот же том).
+    Индекс и журналы хранят путь, каким он был при записи; сервер открывает только путь из MOUNT.
+    Путь с другим корнем, но с той же папкой «Общие диски» и существующим общим диском внутри переписывается на MOUNT."""
+    mount = mount or MOUNT
+    if not p or not mount:
+        return p
+    nm = os.path.normcase(mount)
+    if os.path.normcase(p) == nm or os.path.normcase(p).startswith(nm + os.sep):
+        return p
+    tag = (os.sep + os.path.basename(mount.rstrip("\\/")) + os.sep).lower()
+    i = p.lower().find(tag)
+    if i < 0:
+        return p
+    rest = p[i + len(tag):]
+    if not rest or not os.path.isdir(os.path.join(mount, rest.split(os.sep)[0])):
+        return p
+    return os.path.join(mount, rest)
+
+
 def remap_folder(folder):
     """Папка после перестройки: DATA/folder_renames.json {«Диск/прежний путь»: «Диск/новый путь»}.
     Старые предложения модели и решения указывают на прежние папки – переносим туда, где раздел теперь.
@@ -177,7 +197,11 @@ def load_index():
     if not os.path.exists(os.path.join(DATA, "index.csv")):  # новый компьютер: индекса ещё нет – пустой архив
         return []
     with open(os.path.join(DATA, "index.csv"), encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r.get("local"):
+            r["local"] = on_mount(r["local"])
+    return rows
 
 
 _RV = {"sig": None, "val": ""}

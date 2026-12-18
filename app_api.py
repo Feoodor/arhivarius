@@ -705,14 +705,8 @@ def _ready_paths(paths, wait=40):
 def _on_mount(p):
     """Проводник отдаёт путь через ссылку вида E:\\Google Drive (…)\\Общие диски, которую программа открыть не может.
     Тот же файл лежит в MOUNT: берём путь оттуда."""
-    if not p or os.path.normcase(p).startswith(os.path.normcase(MOUNT) + os.sep):
-        return p
-    tag = (os.sep + os.path.basename(MOUNT.rstrip("\\/")) + os.sep).lower()
-    i = p.lower().find(tag)
-    if i < 0:
-        return p
-    cand = os.path.join(MOUNT, p[i + len(tag):])
-    return cand if os.path.exists(cand) else p
+    from common import on_mount
+    return on_mount(p, MOUNT)
 
 
 def menu_send(mode, paths):

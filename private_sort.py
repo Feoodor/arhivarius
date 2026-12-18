@@ -33,7 +33,7 @@ os.environ.setdefault("LLM_MODEL", "gemma4:26b-a4b")
 os.environ.setdefault("NUM_CTX", "49152")
 os.environ.setdefault("FULL_TREE", "1")
 
-from common import DATA, MOUNT, load_index  # noqa: E402
+from common import DATA, MOUNT, load_index, on_mount as C_on_mount  # noqa: E402
 import name_check, names_tidy  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -734,7 +734,7 @@ def undo(job, prev):
     if not ex.get("ok") or not ex.get("to"):
         return {"ok": True, "note": "на Диске ничего не делалось"}
     rec = next((r for r in items(job) if r["pkey"] == prev["pkey"]), {})
-    dst = ex.get("to_abs") or os.path.join(MOUNT, *ex["to"].split("/"))
+    dst = C_on_mount(ex.get("to_abs")) or os.path.join(MOUNT, *ex["to"].split("/"))
     if not os.path.exists(dst):
         return {"ok": False, "note": "файла уже нет там, куда он был перенесён"}
     with lock:
