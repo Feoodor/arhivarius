@@ -102,9 +102,13 @@ begin
   if CurStep = ssPostInstall then
   begin
     ForceDirectories(DataPage.Values[0]);
-    SetArrayLength(lines, 1);
-    lines[0] := '{"data_dir": ' + JsonPath(DataPage.Values[0]) + ', "secrets_dir": ' +
-      JsonPath(AddBackslash(DataPage.Values[0]) + 'secrets') + '}';
-    SaveStringsToUTF8File(ExpandConstant('{app}\config.json'), lines, False);
+    { При обновлении config.json не трогаем: в нём могут быть свои пути (например, диск Google) }
+    if not FileExists(ExpandConstant('{app}\config.json')) then
+    begin
+      SetArrayLength(lines, 1);
+      lines[0] := '{"data_dir": ' + JsonPath(DataPage.Values[0]) + ', "secrets_dir": ' +
+        JsonPath(AddBackslash(DataPage.Values[0]) + 'secrets') + '}';
+      SaveStringsToUTF8File(ExpandConstant('{app}\config.json'), lines, False);
+    end;
   end;
 end;
