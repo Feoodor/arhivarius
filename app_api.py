@@ -1331,7 +1331,7 @@ def get(p, a, h):
         st = web_auth.status(h)
         st["tunnel"] = tunnel_status()
         h._json(st)
-    elif r in ("ai", "ai/models", "ai/pull"):
+    elif r in ("ai", "ai/models", "ai/pull", "ai/oc"):
         import ai_provider as AP
         try:
             if r == "ai":
