@@ -682,6 +682,26 @@ _menu = {}
 MENU_VERBS = {"sort": "Архивариус: на разбор", "rename": "Архивариус: переименовать", "folder": "Архивариус: разобрать папку"}
 
 
+def _ready_paths(paths, wait=40):
+    """Файлы с Google Диска часто ещё не скачаны с облака: до wait секунд ждём, пока файл откроется и даёт байты."""
+    end = time.time() + wait
+    out = []
+    for p in paths:
+        while True:
+            try:
+                if os.path.isfile(p):
+                    with open(p, "rb") as f:
+                        f.read(1)
+                    out.append(p)
+                    break
+            except OSError:
+                pass
+            if time.time() >= end:
+                break
+            time.sleep(2)
+    return out
+
+
 def menu_send(mode, paths):
     if mode not in MENU_VERBS:
         raise ValueError("неизвестное действие меню: " + str(mode))
@@ -691,9 +711,9 @@ def menu_send(mode, paths):
             raise ValueError("папка не найдена")
         job = sort_folder(paths[0], model=settings().get("menu_model") or "")
         return {"ok": True, "open": True, "job": job.get("id")}
-    paths = [p for p in paths if os.path.isfile(p)]
+    paths = _ready_paths(paths)
     if not paths:
-        raise ValueError("файл не найден")
+        raise ValueError("файл не найден (или Google Диск ещё не загрузил его – повторите через минуту)")
     with _lock:
         g = _menu.get(mode)
         first = g is None

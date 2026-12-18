@@ -1,6 +1,6 @@
 """Кто разбирает файлы: ИИ на этом компьютере (Ollama) или облачный по ключу API.
 
-Настройки – DATA/app_settings.json: ai_provider (ollama | openrouter | gemini), ai_model, ai_vision_model.
+Настройки – DATA/app_settings.json: ai_provider (ollama | openrouter | gemini | opencode | custom), ai_model, ai_vision_model.
 Ключ API – DATA/secrets/ai_key_<провайдер>.txt (вне репозитория, в интерфейс не возвращается).
 Облачные провайдеры подключаются через совместимый с OpenAI адрес /chat/completions:
   OpenRouter – https://openrouter.ai/api/v1 (сотни моделей, оплата по факту);
@@ -23,6 +23,9 @@ PROVIDERS = {
     "gemini": {"title": "Google Gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
                "keys_url": "https://aistudio.google.com/apikey", "credits_url": "",
                "model": "gemini-3.8-flash", "vision": "gemini-3.8-flash"},
+    "opencode": {"title": "OpenCode Zen (ключ из консоли OpenCode)", "base": "https://opencode.ai/inference/openai/v1",
+                 "keys_url": "https://opencode.ai/console", "credits_url": "",
+                 "model": "claude-haiku-5-5", "vision": "claude-haiku-5-5"},
 }
 # Проверенные варианты для русских документов (цены OpenRouter на декабрь 2026, $ за миллион токенов запрос/ответ).
 # Остальные модели показываются ниже, только те, что умеют отвечать по схеме.
@@ -38,6 +41,12 @@ PICKS = {
     "gemini": [
         ("gemini-3.8-flash", "Gemini 3.8 Flash – бесплатно в пределах дневного лимита"),
         ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite – быстрее, лимит больше, качество ниже"),
+    ],
+    # Платные модели OpenCode Zen (бесплатные работают только внутри самого OpenCode, по API не отвечают).
+    "opencode": [
+        ("claude-haiku-5-5", "Claude Haiku 5.5 – быстрый, аккуратный в правилах, читает фото; около $0.10 / $0.50 за миллион токенов"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite – дешёвый, читает фото; около $0.30 / $2.50"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5 – сильнее в трудных случаях, дороже; около $2 / $10"),
     ],
 }
 # Локальные модели (Ollama): что качать при какой видеопамяти. Имена – из библиотеки ollama.com.
@@ -275,6 +284,8 @@ def models(p):
             if "gemini" in mid and not re.search(r"embed|tts|audio|live|image|veo|imagen", mid):
                 out.append({"id": mid, "name": mid, "in": None, "out": None, "image": True, "schema": True})
         out.sort(key=lambda m: ("flash" not in m["id"], m["id"]))
+    elif p == "opencode":
+        out = [{"id": mid, "name": mid, "in": None, "out": None, "image": True, "schema": True} for mid, _ in PICKS["opencode"]]
     # рекомендуемые – первыми и с пояснением, остальные – по цене
     note = dict(PICKS.get(p, []))
     order = [mid for mid, _ in PICKS.get(p, [])]
