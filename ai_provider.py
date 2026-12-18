@@ -30,6 +30,9 @@ PROVIDERS = {
 # Остальные модели показываются ниже, только те, что умеют отвечать по схеме.
 PICKS = {
     "openrouter": [
+        ("openrouter/free", "Бесплатный маршрутизатор OpenRouter – сам выбирает доступную бесплатную модель; для пробы, возможны дневные лимиты"),
+        ("nvidia/nemotron-3.5-super-vl:free", "Nemotron 3.5 Super VL – бесплатная, читает фото и отвечает по схеме"),
+        ("z-ai/glm-5.3:free", "GLM 5.3 – бесплатная, отвечает по схеме"),
         ("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash – лучший по цене и качеству, хорошо знает русский, читает фото"),
         ("qwen/qwen4-35b-a3b", "Qwen 4 35B – самый дешёвый из толковых, читает фото; проверьте на десятке файлов"),
         ("z-ai/glm-5.3-flash", "GLM 5.3 Flash – дешёвый, читает фото"),
@@ -49,6 +52,7 @@ PICKS = {
     ],
 }
 OC_STATE = os.path.join(os.path.expanduser("~"), ".local", "state", "opencode", "service.json")
+OC_CHAMBER = os.path.join(os.path.expanduser("~"), ".config", "openchamber", "settings.json")
 OC_PROVIDERS = ("anthropic", "google", "openrouter", "opencode")
 # Локальные модели (Ollama): что качать при какой видеопамяти. Имена – из библиотеки ollama.com.
 LOCAL = [  # (мин. видеопамять ГБ, модель для документов, модель для фото, размер на диске ГБ)
@@ -128,13 +132,25 @@ def model_for(kind="text"):
 
 # ---------- OpenCode: подключения из приложения OpenCode ----------
 def _oc_service():
-    """Адрес и пароль локального сервиса OpenCode – те же, что использует сам OpenCode и OpenChamber.
-    Читаются из файла при каждом запросе и нигде не сохраняются: ключи провайдеров Архивариус не видит."""
+    """Сервер OpenCode на этом компьютере. Сначала – локальный сервер OpenChamber (порт из его настроек, как у самого OpenChamber,
+    без пароля), иначе – сервис приложения OpenCode с паролем из его файла. Пароль читается при каждом запросе и нигде не сохраняется."""
+    try:
+        with open(OC_CHAMBER, encoding="utf-8-sig") as f:
+            port = int(json.load(f).get("desktopLocalPort") or 0)
+    except (OSError, ValueError, TypeError):
+        port = 0
+    if port:
+        url = f"http://127.0.0.1:{port}"
+        try:
+            if requests.get(url + "/api/info", timeout=3).status_code == 200:
+                return url, {"Content-Type": "application/json"}
+        except requests.RequestException:
+            pass
     try:
         with open(OC_STATE, encoding="utf-8-sig") as f:
             s = json.load(f)
     except (OSError, ValueError):
-        raise RuntimeError("OpenCode не запущен на этом компьютере – откройте OpenCode: подключения провайдеров работают через него")
+        raise RuntimeError("OpenCode не запущен на этом компьютере – откройте OpenCode или OpenChamber: подключения провайдеров работают через них")
     url = re.sub(r"^(https?://)0\.0\.0\.0", r"\g<1>127.0.0.1", str(s.get("url") or "").rstrip("/"))
     if not url or not s.get("password"):
         raise RuntimeError("OpenCode не сообщил адрес сервиса – перезапустите OpenCode")
@@ -431,7 +447,7 @@ def models(p):
                 i, o = float(pr.get("prompt", 0)) * 1e6, float(pr.get("completion", 0)) * 1e6
             except (TypeError, ValueError):
                 continue
-            if i <= 0 or i > 2 or ":" in m["id"] or m["id"].startswith("~"):
+            if i > 2 or m["id"].startswith("~") or (":" in m["id"] and not m["id"].endswith(":free")):
                 continue
             ins = (m.get("architecture") or {}).get("input_modalities") or []
             out.append({"id": m["id"], "name": m.get("name") or m["id"], "in": round(i, 3), "out": round(o, 3),
