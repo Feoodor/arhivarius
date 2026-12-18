@@ -1011,7 +1011,7 @@ function webPass(){
 }
 
 /* ---------- мастер «Настроить ИИ»: ИИ на компьютере (Ollama) или облачный по ключу API ---------- */
-const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)',custom:'Свой адрес (OpenAI-совместимый)'};
+const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)',opencode:'OpenCode Zen (облачный, по ключу)',custom:'Свой адрес (OpenAI-совместимый)'};
 function aiNowText(){const a=S.ai;if(!a)return 'ИИ на этом компьютере (Ollama) или облачный по ключу API.';
   return `Сейчас: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?` · ${esc(a.model)}`:''}. ${a.provider==='ollama'?esc(a.ollama.note):''}`}
 async function aiLoad(hw){const j=await api('/api/app/ai'+(hw?'?hw=1':''));if(!j.error)S.ai=j;return j}
@@ -1025,6 +1025,7 @@ async function aiWizard(step){
    <div class="aiopt">
     <button class="${hw.local_ok?'rec':''}" data-ai="ollama"><b>На этом компьютере</b><small>Бесплатно, документы не уходят в интернет. Нужна видеокарта NVIDIA от 6 ГБ.${hw.local_ok?' Рекомендую.':''}</small></button>
     <button class="${hw.local_ok?'':'rec'}" data-ai="gemini"><b>Google Gemini</b><small>Есть бесплатный уровень с дневным лимитом. Подходит для пробы.</small></button>
+    <button data-ai="opencode"><b>OpenCode Zen</b><small>Облачные модели Claude и Gemini по ключу из консоли OpenCode. Быстрее, чем на этом компьютере; платите за разобранное (около 1–2 $ за тысячу документов).</small></button>
     <button data-ai="openrouter"><b>OpenRouter</b><small>Сотни моделей, платите только за разобранное: около 1–3 $ за тысячу документов.</small></button>
      <button data-ai="custom"><b>Свой адрес</b><small>Любой сервер с OpenAI-совместимым адресом: другой компьютер в сети (http://192.168.x.x:1234/v1) или облачный сервис.</small></button>
    </div>
@@ -1074,7 +1075,10 @@ const GUIDE={
   privacy:'На бесплатном уровне Google может использовать присланные тексты для улучшения своих сервисов. Документы с личными данными лучше разбирать ИИ на компьютере или на платном уровне.',open:'Открыть Google AI Studio'},
  openrouter:{t:'OpenRouter',price:'Платите только за разобранное. Рекомендую DeepSeek V4.1 Flash: хорошо понимает русский, читает фото, около 2–3 $ за тысячу документов. Самая дешёвая из толковых – Qwen 4 35B (меньше 1 $ за тысячу), но проверьте её на десятке файлов.',
   steps:['Нажмите «Открыть OpenRouter» и зарегистрируйтесь (Sign up) – можно через Google.','Пополните счёт: Settings → Credits → Add credits, карта. Для начала хватит 5 $.','Откройте Settings → Keys → Create key, дайте ключу любое имя и скопируйте его (он показывается один раз).','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
-  privacy:'Тексты документов уходят выбранной модели через OpenRouter. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть OpenRouter'}};
+  privacy:'Тексты документов уходят выбранной модели через OpenRouter. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть OpenRouter'},
+ opencode:{t:'OpenCode Zen',price:'Платите за разобранное, модели Claude Haiku 5.5 и Gemini 3.5 Flash Lite – около 1–2 $ за тысячу документов. Бесплатные модели OpenCode работают только внутри самого OpenCode, по этому ключу их нет.',
+   steps:['Нажмите «Открыть консоль OpenCode» и войдите в свой аккаунт OpenCode.','Добавьте оплату и кредиты (Billing): для начала хватит нескольких долларов.','Создайте API key и скопируйте его (он показывается один раз).','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
+   privacy:'Тексты документов уходят выбранной модели через OpenCode Zen. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть консоль OpenCode'}};
 function aiCustom(){const a=S.ai||{};
   openModal(`<div class="dlg"><div class="dh"><button class="ib" data-a="aiBack">${ic('back')}</button><b>Свой адрес ИИ</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
    <p style="margin-top:0">Подойдёт любой сервер с OpenAI-совместимым адресом chat/completions: например LM Studio на другом компьютере в сети или облачный сервис, который даёт такой адрес.</p>

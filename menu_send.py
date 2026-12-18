@@ -18,7 +18,7 @@ def say(text):
 def post(mode, paths):
     req = urllib.request.Request(BASE + "/api/app/menu", data=json.dumps({"mode": mode, "paths": paths}).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.urlopen(req, timeout=90) as r:  # сервер может ждать, пока Google Диск подтянет файл
         return json.loads(r.read().decode("utf-8"))
 
 

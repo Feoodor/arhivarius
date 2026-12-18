@@ -284,6 +284,9 @@ def ocr_pdf(path, pages=3):
 
 # ---------- ожидание видеокарты ----------
 def gpu_wait(job):
+    import ai_provider as AP
+    if AP.provider() != "ollama":  # облачный ИИ: ни видеокарта, ни Ollama не нужны
+        return
     import step13_images as I
     said = ""
     while True:
@@ -480,6 +483,8 @@ def run_job(job, brain):
                 rec["proposal"] = {"action": "leave", "name": "", "folder": "", "pct": 0,
                                    "why": "Видео, звук или неизвестный формат – модель такие не разбирает. Назовите и положите вручную."}
             p = rec["proposal"]
+            if job.get("menu") == "rename":  # «Переименовать» из проводника: имя меняем, файл остаётся в своей папке
+                p.update(folder="", new=False, alt="")
             if p.get("name"):
                 p["issues"] = name_check.issues(p["name"], "image" if kind == "image" else "doc")
         except Exception as e:
