@@ -1011,7 +1011,7 @@ function webPass(){
 }
 
 /* ---------- мастер «Настроить ИИ»: ИИ на компьютере (Ollama) или облачный по ключу API ---------- */
-const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)',opencode:'OpenCode Zen (облачный, по ключу)',custom:'Свой адрес (OpenAI-совместимый)'};
+const AIP={ollama:'ИИ на этом компьютере',openrouter:'OpenRouter (облачный, по ключу)',gemini:'Google Gemini (облачный, по ключу)',opencode_app:'OpenCode (подключения из приложения)',custom:'Свой адрес (OpenAI-совместимый)'};
 function aiNowText(){const a=S.ai;if(!a)return 'ИИ на этом компьютере (Ollama) или облачный по ключу API.';
   return `Сейчас: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?` · ${esc(a.model)}`:''}. ${a.provider==='ollama'?esc(a.ollama.note):''}`}
 async function aiLoad(hw){const j=await api('/api/app/ai'+(hw?'?hw=1':''));if(!j.error)S.ai=j;return j}
@@ -1025,12 +1025,12 @@ async function aiWizard(step){
    <div class="aiopt">
     <button class="${hw.local_ok?'rec':''}" data-ai="ollama"><b>На этом компьютере</b><small>Бесплатно, документы не уходят в интернет. Нужна видеокарта NVIDIA от 6 ГБ.${hw.local_ok?' Рекомендую.':''}</small></button>
     <button class="${hw.local_ok?'':'rec'}" data-ai="gemini"><b>Google Gemini</b><small>Есть бесплатный уровень с дневным лимитом. Подходит для пробы.</small></button>
-    <button data-ai="opencode"><b>OpenCode Zen</b><small>Облачные модели Claude и Gemini по ключу из консоли OpenCode. Быстрее, чем на этом компьютере; платите за разобранное (около 1–2 $ за тысячу документов).</small></button>
+    <button data-ai="opencode_app"><b>OpenCode</b><small>Использует подключения, которые вы уже настроили в приложении OpenCode (например, Anthropic). Ключ здесь не нужен.</small></button>
     <button data-ai="openrouter"><b>OpenRouter</b><small>Сотни моделей, платите только за разобранное: около 1–3 $ за тысячу документов.</small></button>
      <button data-ai="custom"><b>Свой адрес</b><small>Любой сервер с OpenAI-совместимым адресом: другой компьютер в сети (http://192.168.x.x:1234/v1) или облачный сервис.</small></button>
    </div>
    <div class="ainote">Сейчас выбрано: <b>${esc(AIP[a.provider]||a.provider)}</b>${a.model?' · '+esc(a.model):''}.</div></div></div>`);
-  $$('[data-ai]').forEach(b=>b.onclick=()=>b.dataset.ai==='ollama'?aiLocal():b.dataset.ai==='custom'?aiCustom():aiCloud(b.dataset.ai));
+  $$('[data-ai]').forEach(b=>b.onclick=()=>b.dataset.ai==='ollama'?aiLocal():b.dataset.ai==='custom'?aiCustom():b.dataset.ai==='opencode_app'?aiOpencode():aiCloud(b.dataset.ai));
 }
 async function openFile(key,id,reveal){ // файл – в программе по умолчанию на этом ПК (os.startfile, без браузера); нет на месте – на Google Диске браузером по умолчанию
   if(LOCALWIN){const r=await api('/api/app/openfile?key='+encodeURIComponent(key)+(reveal?'&reveal=1':''));
@@ -1069,16 +1069,31 @@ function aiPullWatch(){clearTimeout(S._aiPullT);const box=$('#aiPull');if(!box)r
     const pc=p.total?Math.round(100*p.done/p.total):0;
     b.innerHTML=p.error?`Не получилось скачать ${esc(p.model)}: ${esc(p.error)}`:p.busy?`Скачиваю ${esc(p.model)}: ${esc(p.status)} ${p.total?pc+'%':''}<div class="aibar"><i style="width:${pc}%"></i></div>`:`${esc(p.model)}: ${esc(p.status||'готово')}`;
     if(p.busy)S._aiPullT=setTimeout(aiPullWatch,1500);else if(S._aiQueue&&S._aiQueue.length){api('/api/app/ai/pull',{model:S._aiQueue.shift()}).then(()=>setTimeout(aiPullWatch,800))}else if(!p.error)aiLoad().then(()=>toast('Модель скачана'))})}
+async function aiOpencode(){
+  const a=await aiLoad(),oc=await api('/api/app/ai/oc').catch(()=>null)||{running:false,note:'нет связи с программой',models:[]};
+  const cur=a.provider==='opencode_app'?a.model:'';
+  openModal(`<div class="dlg"><div class="dh"><button class="ib" data-a="aiBack">${ic('back')}</button><b>OpenCode</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
+   ${oc.running?`<p style="margin-top:0">OpenCode работает. Модели ниже – из подключений, которые вы настроили в самом OpenCode (например, Anthropic). Ключи здесь не нужны и не сохраняются.</p>
+    <label class="muted" style="font-size:13px">Модель для разбора</label>
+    <select class="inp" id="ocModel">${(oc.models||[]).map(m=>`<option value="${esc(m.id)}" ${m.id===cur?'selected':''}>${esc(m.name)} · ${esc(m.id.split(':')[0])}</option>`).join('')||'<option value="">Подключённых моделей нет – подключите провайдера в OpenCode</option>'}</select>
+    <div id="ocRes" class="ainote" style="display:none"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="ocTest">Проверить</button><span class="sp" style="flex:1"></span><button class="btn pri" id="ocUse">Использовать</button></div>`
+   :`<p style="margin-top:0">${esc(oc.note||'OpenCode не запущен.')}</p><p class="faint" style="font-size:12px">Откройте приложение OpenCode на этом компьютере: его сервис работает в фоне.</p><button class="btn" id="ocRecheck">Проверить снова</button>`}
+  </div></div>`);
+  if(!oc.running){$('#ocRecheck').onclick=aiOpencode;return}
+  $('#ocTest').onclick=async()=>{const v=$('#ocModel').value,box=$('#ocRes');box.style.display='block';box.textContent='Проверяю…';
+    const r=await api('/api/app/ai/test',{p:'opencode_app',model:v});box.textContent=(r&&r.note)||'Нет ответа'};
+  $('#ocUse').onclick=async()=>{const v=$('#ocModel').value;if(!v){toast('Выберите модель','warn');return}
+    const r=await api('/api/app/ai/use',{p:'opencode_app',model:v,vision:v});
+    if(r&&r.ok){toast('Разбор будет через OpenCode: '+v);closeModal()}else toast((r&&r.error)||'Не сохранилось','bad')};
+}
 const GUIDE={
  gemini:{t:'Google Gemini',price:'Бесплатный уровень: несколько запросов в минуту и ограничение в день – хватает на десятки или сотни файлов в день. Когда лимит кончится, программа подождёт и продолжит.',
   steps:['Нажмите «Открыть Google AI Studio» и войдите своим аккаунтом Google.','Нажмите «Create API key» (Создать ключ API). Если попросит проект – выберите любой или создайте новый.','Нажмите на значок копирования рядом с ключом.','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
   privacy:'На бесплатном уровне Google может использовать присланные тексты для улучшения своих сервисов. Документы с личными данными лучше разбирать ИИ на компьютере или на платном уровне.',open:'Открыть Google AI Studio'},
  openrouter:{t:'OpenRouter',price:'Платите только за разобранное. Рекомендую DeepSeek V4.1 Flash: хорошо понимает русский, читает фото, около 2–3 $ за тысячу документов. Самая дешёвая из толковых – Qwen 4 35B (меньше 1 $ за тысячу), но проверьте её на десятке файлов.',
   steps:['Нажмите «Открыть OpenRouter» и зарегистрируйтесь (Sign up) – можно через Google.','Пополните счёт: Settings → Credits → Add credits, карта. Для начала хватит 5 $.','Откройте Settings → Keys → Create key, дайте ключу любое имя и скопируйте его (он показывается один раз).','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
-  privacy:'Тексты документов уходят выбранной модели через OpenRouter. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть OpenRouter'},
- opencode:{t:'OpenCode Zen',price:'Платите за разобранное, модели Claude Haiku 5.5 и Gemini 3.5 Flash Lite – около 1–2 $ за тысячу документов. Бесплатные модели OpenCode работают только внутри самого OpenCode, по этому ключу их нет.',
-   steps:['Нажмите «Открыть консоль OpenCode» и войдите в свой аккаунт OpenCode.','Добавьте оплату и кредиты (Billing): для начала хватит нескольких долларов.','Создайте API key и скопируйте его (он показывается один раз).','Вернитесь сюда, вставьте ключ в поле ниже и нажмите «Сохранить и проверить».'],
-   privacy:'Тексты документов уходят выбранной модели через OpenCode Zen. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть консоль OpenCode'}};
+  privacy:'Тексты документов уходят выбранной модели через OpenRouter. Для документов с личными данными надёжнее ИИ на компьютере.',open:'Открыть OpenRouter'}};
 function aiCustom(){const a=S.ai||{};
   openModal(`<div class="dlg"><div class="dh"><button class="ib" data-a="aiBack">${ic('back')}</button><b>Свой адрес ИИ</b><button class="ib" data-a="closeModal">${ic('x')}</button></div><div class="db">
    <p style="margin-top:0">Подойдёт любой сервер с OpenAI-совместимым адресом chat/completions: например LM Studio на другом компьютере в сети или облачный сервис, который даёт такой адрес.</p>

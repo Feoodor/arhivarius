@@ -18,6 +18,9 @@ PROMPT = ("Перепиши весь текст с этой страницы д�
 
 
 def ocr_page(png):
+    import ai_provider as AP
+    if AP.provider() != "ollama":  # облачный ИИ по выбранному подключению («Настроить ИИ»)
+        return re.sub(r"(?s)<think>.*?</think>", "", AP.chat_text(PROMPT, "Страница:", base64.b64encode(png).decode(), "image/png")).strip()
     r = requests.post(OLLAMA_URL + "/api/generate", timeout=600, json={
         "model": MODEL, "prompt": PROMPT, "images": [base64.b64encode(png).decode()],
         "stream": False, "think": False, "options": {"temperature": 0, "num_ctx": 8192}})
