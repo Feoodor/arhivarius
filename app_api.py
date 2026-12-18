@@ -1341,6 +1341,8 @@ def get(p, a, h):
                 h._json({"provider": s.get("ai_provider") or "ollama", "model": s.get("ai_model", ""), "vision": s.get("ai_vision_model", ""),
                          "keys": {p_: AP.has_key(p_) for p_ in AP.PROVIDERS}, "providers": AP.PROVIDERS,
                          "hw": _AI["hw"], "ollama": AP.ollama_status(), "pull": AP.pull_status()})
+            elif r == "ai/oc":
+                h._json(AP.oc_status())
             elif r == "ai/models":
                 ms = AP.models(a.get("p", ""))
                 for m in ms:
@@ -1491,7 +1493,7 @@ def post(p, h):
                 h._json(AP.test(j.get("p"), j.get("model") or None))
             elif r == "ai/use":
                 pv = j.get("p") or "ollama"
-                if pv not in ("ollama", "custom") and not AP.has_key(pv):
+                if pv not in ("ollama", "custom", "opencode_app") and not AP.has_key(pv):
                     raise ValueError("сначала вставьте ключ API")
                 save_settings({"ai_provider": pv, "ai_model": j.get("model", ""), "ai_vision_model": j.get("vision", "")})
                 h._json({"ok": True})

@@ -7,7 +7,7 @@
   Google Gemini – https://generativelanguage.googleapis.com/v1beta/openai (есть бесплатный уровень).
 Функция chat_json(...) – единая точка: step8_decide.call и step13_images.call идут сюда, если выбран облачный ИИ.
 """
-import ctypes, json, os, re, subprocess, threading, time
+import base64, ctypes, json, os, re, subprocess, threading, time
 import requests
 from common import DATA
 from config import OLLAMA_URL
@@ -23,9 +23,8 @@ PROVIDERS = {
     "gemini": {"title": "Google Gemini", "base": "https://generativelanguage.googleapis.com/v1beta/openai",
                "keys_url": "https://aistudio.google.com/apikey", "credits_url": "",
                "model": "gemini-3.8-flash", "vision": "gemini-3.8-flash"},
-    "opencode": {"title": "OpenCode Zen (ключ из консоли OpenCode)", "base": "https://opencode.ai/inference/openai/v1",
-                 "keys_url": "https://opencode.ai/console", "credits_url": "",
-                 "model": "claude-haiku-5-5", "vision": "claude-haiku-5-5"},
+    "opencode_app": {"title": "OpenCode (подключения из приложения OpenCode)", "base": "",
+                     "keys_url": "", "credits_url": "", "model": "anthropic:claude-haiku-5-5", "vision": "anthropic:claude-haiku-5-5"},
 }
 # Проверенные варианты для русских документов (цены OpenRouter на декабрь 2026, $ за миллион токенов запрос/ответ).
 # Остальные модели показываются ниже, только те, что умеют отвечать по схеме.
@@ -42,13 +41,15 @@ PICKS = {
         ("gemini-3.8-flash", "Gemini 3.8 Flash – бесплатно в пределах дневного лимита"),
         ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite – быстрее, лимит больше, качество ниже"),
     ],
-    # Платные модели OpenCode Zen (бесплатные работают только внутри самого OpenCode, по API не отвечают).
-    "opencode": [
-        ("claude-haiku-5-5", "Claude Haiku 5.5 – быстрый, аккуратный в правилах, читает фото; около $0.10 / $0.50 за миллион токенов"),
-        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite – дешёвый, читает фото; около $0.30 / $2.50"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5 – сильнее в трудных случаях, дороже; около $2 / $10"),
+    # Модели из подключений приложения OpenCode (ключи настроены там, здесь не нужны).
+    "opencode_app": [
+        ("anthropic:claude-haiku-5-5", "Claude Haiku 5.5 – быстрый и аккуратный в правилах, читает фото (подключение Anthropic)"),
+        ("google:gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite – дешёвый, читает фото (подключение Google)"),
+        ("anthropic:claude-sonnet-5-5", "Claude Sonnet 5.5 – сильнее в трудных случаях, дороже (подключение Anthropic)"),
     ],
 }
+OC_STATE = os.path.join(os.path.expanduser("~"), ".local", "state", "opencode", "service.json")
+OC_PROVIDERS = ("anthropic", "google", "openrouter", "opencode")
 # Локальные модели (Ollama): что качать при какой видеопамяти. Имена – из библиотеки ollama.com.
 LOCAL = [  # (мин. видеопамять ГБ, модель для документов, модель для фото, размер на диске ГБ)
     (20, "qwen3.8:27b", "gemma4:26b-a4b", 17),
@@ -125,6 +126,103 @@ def model_for(kind="text"):
     return (s.get("ai_vision_model") if kind == "image" else s.get("ai_model")) or PROVIDERS[p]["vision" if kind == "image" else "model"]
 
 
+# ---------- OpenCode: подключения из приложения OpenCode ----------
+def _oc_service():
+    """Адрес и пароль локального сервиса OpenCode – те же, что использует сам OpenCode и OpenChamber.
+    Читаются из файла при каждом запросе и нигде не сохраняются: ключи провайдеров Архивариус не видит."""
+    try:
+        with open(OC_STATE, encoding="utf-8-sig") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        raise RuntimeError("OpenCode не запущен на этом компьютере – откройте OpenCode: подключения провайдеров работают через него")
+    url = re.sub(r"^(https?://)0\.0\.0\.0", r"\g<1>127.0.0.1", str(s.get("url") or "").rstrip("/"))
+    if not url or not s.get("password"):
+        raise RuntimeError("OpenCode не сообщил адрес сервиса – перезапустите OpenCode")
+    auth = base64.b64encode(("opencode:" + s["password"]).encode("utf-8")).decode("ascii")
+    return url, {"Authorization": "Basic " + auth, "Content-Type": "application/json"}
+
+
+def _oc_req(method, path, body=None, timeout=120):
+    url, h = _oc_service()
+    try:
+        r = requests.request(method, url + path, headers=h, json=body, timeout=timeout)
+    except requests.RequestException as e:
+        raise RuntimeError("OpenCode не отвечает: " + str(e)[:150])
+    if r.status_code == 401:
+        raise RuntimeError("OpenCode не принял пароль сервиса – перезапустите OpenCode")
+    if r.status_code >= 400:
+        raise RuntimeError(f"OpenCode ответил {r.status_code}: {r.text[:200]}")
+    return r.json() if r.content else {}
+
+
+def oc_models():
+    """Чат-модели подключённых в OpenCode провайдеров: [{id: 'провайдер:модель', name, …}]."""
+    d = _oc_req("GET", "/api/model", timeout=60).get("data", [])
+    out, seen = [], set()
+    for m in d:
+        pid, mid = m.get("providerID"), m.get("modelID") or m.get("id")
+        if pid not in OC_PROVIDERS or m.get("type", "chat") != "chat" or not mid or f"{pid}:{mid}" in seen:
+            continue
+        seen.add(f"{pid}:{mid}")
+        out.append({"id": f"{pid}:{mid}", "name": m.get("name") or mid, "in": None, "out": None,
+                    "image": True, "schema": True, "note": "подключение " + pid})
+    order = {p: i for i, p in enumerate(OC_PROVIDERS)}
+    out.sort(key=lambda x: (order.get(x["id"].split(":")[0], 9), x["id"]))
+    return out[:80]
+
+
+def oc_status():
+    try:
+        _oc_service()
+        return {"running": True, "models": oc_models(), "note": ""}
+    except RuntimeError as e:
+        return {"running": False, "models": [], "note": str(e)}
+
+
+def oc_call(model, system, user, img_b64=None, timeout=300, mime="image/jpeg"):
+    """Один ответ модели через OpenCode. Без картинки – одноразовый запрос; с картинкой – временная сессия, она удаляется сразу."""
+    pid, _, mid = (model or "").partition(":")
+    if not pid or not mid:
+        raise RuntimeError("выберите модель OpenCode в «Настроить ИИ»")
+    ref = {"id": mid, "providerID": pid}
+    text = system + "\n\n" + user
+    if not img_b64:
+        return _oc_req("POST", "/api/experimental/generate/text", {"prompt": text, "model": ref}, timeout)["data"]["text"]
+    sid = _oc_req("POST", "/api/session", {"title": "Архивариус", "model": ref,
+                  "permissions": [{"action": "*", "resource": "*", "effect": "deny"}]}, 60)["data"]["id"]
+    try:
+        _oc_req("POST", f"/api/session/{sid}/prompt",
+                {"text": text, "files": [{"uri": f"data:{mime};base64," + img_b64, "name": "foto"}]}, 60)
+        _oc_req("POST", f"/api/experimental/session/{sid}/wait", None, timeout)
+        msgs = _oc_req("GET", f"/api/session/{sid}/message", None, 60).get("data", [])
+    finally:
+        try:
+            _oc_req("DELETE", f"/api/session/{sid}", None, 60)
+        except RuntimeError:
+            pass
+    last = next((m for m in reversed(msgs) if m.get("type") == "assistant"), None)
+    if not last:
+        raise RuntimeError("OpenCode не вернул ответ модели")
+    if last.get("error"):
+        raise RuntimeError("модель ответила ошибкой: " + str(last["error"])[:200])
+    return "".join(c.get("text", "") for c in last.get("content", []) if c.get("type") == "text")
+
+
+class _OcReply:
+    """Ответ OpenCode в формате Ollama, как у _ChatReply."""
+
+    status_code = 200
+
+    def __init__(self, text):
+        self.text = text
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return {"message": {"content": self.text}}
+
+
 class _ChatReply:
     """Ответ в формате Ollama (/api/chat): .json() → {"message": {"content": …}}, .raise_for_status()."""
 
@@ -142,12 +240,25 @@ class _ChatReply:
         return {"message": {"content": d["choices"][0]["message"]["content"]}}
 
 
+def _oc_from_payload(payload, timeout):
+    msgs = payload.get("messages", [])
+    imgs = [i for m in msgs for i in (m.get("images") or [])]
+    system = "\n\n".join(m.get("content", "") for m in msgs if m.get("role") == "system")
+    user = "\n\n".join(m.get("content", "") for m in msgs if m.get("role") != "system")
+    schema = payload.get("format")
+    if isinstance(schema, dict) and schema:
+        system += "\n\nОтвечай строго одним JSON-объектом по схеме:\n" + json.dumps(schema, ensure_ascii=False)
+    return _OcReply(oc_call(model_for("image" if imgs else "text"), system, user, imgs[0] if imgs else None, timeout))
+
+
 def post_chat(payload=None, timeout=600, json=None):
     """Тот же запрос, что к Ollama (/api/chat), для выбранного ИИ: на компьютере – Ollama, в облаке – по ключу.
     В облаке payload переводится в формат OpenAI: options → temperature/max_tokens, format → схема ответа,
     images → части сообщения с картинкой. Ответ возвращается в формате Ollama, чтобы вызывающий код не менялся."""
     payload = json if json is not None else payload
     p = provider()
+    if p == "opencode_app":
+        return _oc_from_payload(payload, timeout)
     if p not in PROVIDERS:
         return requests.post(OLLAMA_URL + "/api/chat", timeout=timeout, json=payload)
     opts = payload.get("options") or {}
@@ -192,6 +303,16 @@ def post_chat(payload=None, timeout=600, json=None):
 def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=0.2, max_tokens=1500, timeout=300):
     """Ответ облачной модели как JSON-объект (по схеме, если провайдер умеет)."""
     p = provider()
+    if p == "opencode_app":
+        sys_txt = system + ("\n\nОтвечай строго одним JSON-объектом по схеме:\n" + json.dumps(schema, ensure_ascii=False) if schema
+                            else "\n\nОтвечай одним JSON-объектом.")
+        txt = oc_call(model_for("image" if img_b64 else kind), sys_txt, user, img_b64, timeout)
+        txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt.strip())
+        m = re.search(r"\{.*\}", txt, re.S)
+        try:
+            return json.loads(m.group() if m else txt)
+        except json.JSONDecodeError as e:
+            raise RuntimeError(f"модель ответила не JSON: {e}")
     if p not in PROVIDERS:
         raise RuntimeError("выбран ИИ на компьютере – облачный вызов не нужен")
     content = user if not img_b64 else [{"type": "text", "text": user},
@@ -238,11 +359,50 @@ def chat_json(system, user, schema=None, img_b64=None, kind="text", temperature=
     raise RuntimeError(f"облачный ИИ не ответил: {last}")
 
 
+def chat_text(system, user, img_b64=None, mime="image/png", timeout=300):
+    """Текстовый ответ выбранного облачного ИИ, без JSON: для OCR сканов. Картинка – base64 PNG/JPEG."""
+    p = provider()
+    if p == "opencode_app":
+        return oc_call(model_for("image" if img_b64 else "text"), system, user, img_b64, timeout, mime).strip()
+    if p not in PROVIDERS:
+        raise RuntimeError("выбран ИИ на компьютере – облачный вызов не нужен")
+    content = user if not img_b64 else [{"type": "text", "text": user},
+                                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64," + img_b64}}]
+    body = {"model": model_for("image" if img_b64 else "text"), "temperature": 0, "max_tokens": 3000,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
+    last = None
+    for attempt in range(4):
+        try:
+            r = requests.post(base_of(p) + "/chat/completions", headers=_headers(p), json=body, timeout=timeout)
+        except requests.RequestException as e:
+            last = e
+            time.sleep(3 * (attempt + 1))
+            continue
+        if r.status_code in (429, 500, 502, 503, 504):
+            last = RuntimeError(f"{PROVIDERS[p]['title']}: {r.status_code} {r.text[:200]}")
+            time.sleep(int(r.headers.get("retry-after") or 0) or 10 * (attempt + 1))
+            continue
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"{PROVIDERS[p]['title']} не принял ключ API ({r.status_code}). Проверьте ключ в «Настроить ИИ».")
+        r.raise_for_status()
+        return (r.json()["choices"][0]["message"].get("content") or "").strip()
+    raise last or RuntimeError(f"{PROVIDERS[p]['title']}: нет ответа")
+
+
 def test(p, model=None):
     """Проверка подключения: короткий запрос. Возвращает {ok, note, ms}."""
     if p == "ollama":
         st = ollama_status()
         return {"ok": st["running"] and bool(st["models"]), "note": st["note"]}
+    if p == "opencode_app":
+        t = time.time()
+        try:
+            txt = oc_call(model or _settings().get("ai_model") or PROVIDERS[p]["model"], "Ты проверка связи.",
+                          "Ответь одним словом: работает?", None, 60)
+        except RuntimeError as e:
+            return {"ok": False, "note": str(e)}
+        ms = int((time.time() - t) * 1000)
+        return {"ok": bool(txt.strip()), "note": "ИИ ответил за %.1f с" % (ms / 1000), "ms": ms}
     s = _settings()
     old = s.get("ai_provider")
     t = time.time()
@@ -284,8 +444,8 @@ def models(p):
             if "gemini" in mid and not re.search(r"embed|tts|audio|live|image|veo|imagen", mid):
                 out.append({"id": mid, "name": mid, "in": None, "out": None, "image": True, "schema": True})
         out.sort(key=lambda m: ("flash" not in m["id"], m["id"]))
-    elif p == "opencode":
-        out = [{"id": mid, "name": mid, "in": None, "out": None, "image": True, "schema": True} for mid, _ in PICKS["opencode"]]
+    elif p == "opencode_app":
+        out = oc_models()
     # рекомендуемые – первыми и с пояснением, остальные – по цене
     note = dict(PICKS.get(p, []))
     order = [mid for mid, _ in PICKS.get(p, [])]
