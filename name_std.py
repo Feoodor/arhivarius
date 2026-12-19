@@ -4,7 +4,7 @@
 нет DATA) вызывали мост в Скрижали (bridge/skr_jsonl.py) и тесты; step8_decide.py импортирует их отсюда.
 JS-перенос с проверкой совпадения: os/ui/files/core/names.js (test_files.mjs). Только стандартная библиотека.
 """
-import os, re, unicodedata
+import datetime, os, re, unicodedata
 
 TYPES = ["Акт", "Анкета", "Анонс", "Афиша", "Благодарность", "Благословение", "Буклет", "Диплом", "Доверенность", "Договор",
          "Допсоглашение", "Заявка", "Заявление", "Инструкция", "Информписьмо", "Книга", "Концепция", "Новость", "Обращение",
@@ -76,5 +76,29 @@ NAME_RE = re.compile(r"^(\d{4}(-\d{2}(-\d{2}(--\d{2}(-\d{2})?)?)?)?_)?((Исх(-
                      "|".join(map(re.escape, [t for t in TYPES if t != "Прочее"])) + r")_)?[^\s_.]+(_(для|из)_[^\s_.]+)?(_v\d+)?(_\(около-\d{4}\))?(_скан)?(_старое)?\.[\w]+$")
 
 
+DATE_PART_RE = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:--(\d{2})(?:-(\d{2}))?)?)?)?(?=_)")
+
+
+def _dates_valid(n):
+    m = DATE_PART_RE.match(n)
+    if not m:
+        return True
+    y, mo, d, e1, e2 = m.groups()
+    try:
+        if mo and not 1 <= int(mo) <= 12:
+            return False
+        if d:
+            datetime.date(int(y), int(mo), int(d))
+        if e1:
+            if e2:
+                datetime.date(int(y), int(e1), int(e2))
+            else:
+                datetime.date(int(y), int(mo), int(e1))
+    except ValueError:
+        return False
+    return True
+
+
 def name_ok(n):
-    return bool(NAME_RE.match(n)) and len(n) <= 100 and not re.match(r"^(\d{4}-\d{2}-\d{2})_\1", n)
+    return (bool(NAME_RE.match(n)) and _dates_valid(n) and len(n) <= 100
+            and not re.match(r"^(\d{4}-\d{2}-\d{2})_\1", n))
