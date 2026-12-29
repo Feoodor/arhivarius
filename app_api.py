@@ -680,7 +680,8 @@ def schedule_stop():
 # выделения собираются здесь в одно задание: оно стартует, когда новые файлы перестают приходить.
 MENU_WAIT = 4.0
 _menu = {}
-MENU_VERBS = {"sort": "Архивариус: на разбор", "rename": "Архивариус: переименовать", "folder": "Архивариус: разобрать папку"}
+MENU_VERBS = {"sort": "Архивариус: на разбор", "rename": "Архивариус: переименовать", "folder": "Архивариус: разобрать папку",
+              "photos": "Архивариус: переместить фотографии"}
 
 
 def _ready_paths(paths, wait=40):
@@ -719,6 +720,10 @@ def menu_send(mode, paths):
             raise ValueError("папка не найдена")
         job = sort_folder(paths[0], model=settings().get("menu_model") or "")
         return {"ok": True, "open": True, "job": job.get("id")}
+    if mode == "photos":  # ничего не трогаем: открываем страницу с названием, датой и планом
+        if not paths or not os.path.isdir(paths[0]):
+            raise ValueError("папка не найдена")
+        return {"ok": True, "open": True, "url": "/app/photos-move?path=" + urllib.parse.quote(paths[0])}
     asked = paths
     paths = _ready_paths(paths)
     if not paths:
@@ -819,7 +824,8 @@ def menu_install(on=True):
         raise ValueError("меню проводника есть только в Windows")
     import winreg
     keys = [(r"Software\Classes\*\shell\ArhivariusSort", "sort", "%1"), (r"Software\Classes\*\shell\ArhivariusRename", "rename", "%1"),
-            (r"Software\Classes\Directory\shell\ArhivariusFolder", "folder", "%1")]
+            (r"Software\Classes\Directory\shell\ArhivariusFolder", "folder", "%1"),
+            (r"Software\Classes\Directory\shell\ArhivariusPhotos", "photos", "%1")]
     for k, mode, arg in keys:
         if not on:
             for sub in (k + r"\command", k):
@@ -1123,7 +1129,7 @@ def shortcut_apply(keys):
 STATIC = {"/app": ("index.html", "text/html"), "/app/": ("index.html", "text/html"),
           "/app/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
           "/app/sw.js": ("sw.js", "application/javascript"), "/app/app.css": ("app.css", "text/css"), "/app/app.js": ("app.js", "application/javascript"), "/app/favicon.ico": ("favicon.ico", "image/x-icon"), "/app/icon-64.png": ("icon-64.png", "image/png"), "/app/icon-192.png": ("icon-192.png", "image/png"), "/app/icon-256.png": ("icon-256.png", "image/png"), "/app/icon-512.png": ("icon-512.png", "image/png"), "/app/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
-          "/app/styles": ("styles.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript"),
+          "/app/styles": ("styles.html", "text/html"), "/app/photos-move": ("photos-move.html", "text/html"), "/app/ai24.js": ("ai24.js", "application/javascript"),
           "/app/ai25.js": ("ai25.js", "application/javascript")}
 
 
@@ -1297,6 +1303,30 @@ def paths_save(j):
             "note": "Сохранено. Чтобы папки применились, закройте программу и откройте её снова. Данные при смене папки сами не переезжают."}
 
 
+def photo_move(action, j, h):
+    """«Переместить фотографии» из меню проводника. Только на компьютере с программой: пути – его папки."""
+    import web_auth
+    import photo_folder as PF
+    if web_auth.is_remote(h):
+        return {"error": "доступно только на компьютере с программой"}
+    st = settings()
+    try:
+        if action == "status":
+            return PF.status()
+        if action == "scan":
+            res = PF.scan(j.get("path", ""), st.get("photo_store") or "")
+            res.update(store=st.get("photo_store") or "", mode=st.get("photo_store_mode") or "move")
+            return res
+        args = [_on_mount(j.get("path", "")), j.get("store") or st.get("photo_store"), j.get("date"), j.get("title"), j.get("code") or "", j.get("mode") or "move"]
+        if action == "plan":
+            return PF.plan(*args)
+        if action == "start" and j.get("confirm") is True and h.headers.get("Content-Type", "").startswith("application/json"):  # чужой сайт так не отправит
+            return PF.start(*args)
+        return {"error": "неизвестное действие"}
+    except (ValueError, OSError) as e:
+        return {"error": str(e)}
+
+
 def get(p, a, h):
     """True – ответили; False – не наш адрес."""
     if p in STATIC:
@@ -1356,6 +1386,8 @@ def get(p, a, h):
     elif r == "openfile":
         import web_auth
         h._json(open_file(a.get("key", ""), "remote" if web_auth.is_remote(h) else h.client_address[0], a.get("reveal") == "1", a.get("drive") == "1"))
+    elif r.startswith("photo_move/"):
+        h._json(photo_move(r.split("/", 1)[1], a, h))
     elif r.startswith("photo_store/"):
         import photo_store as PS
         st = settings()
@@ -1460,6 +1492,8 @@ def post(p, h):
             h._json({"ok": True, "id": res["id"]})
         except (ValueError, OSError) as e:
             h._json({"ok": False, "error": str(e)})
+    elif r.startswith("photo_move/"):
+        h._json(photo_move(r.split("/", 1)[1], j, h))
     elif r in ("photo_store/plan", "photo_store/apply", "photo_store/rollback"):
         import web_auth
         local = not web_auth.is_remote(h)

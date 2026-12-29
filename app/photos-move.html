@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light" data-style="notion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Переместить фотографии – Архивариус</title>
+<script>(function(){try{var s=JSON.parse(localStorage.getItem('arh.look')||'{}');var t=s.theme||'system';if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+document.documentElement.dataset.theme=t;document.documentElement.dataset.style=s.style||'notion'}catch(e){}})();</script>
+<link rel="icon" href="/app/favicon.ico">
+<link rel="stylesheet" href="/app/app.css">
+<style>
+html,body{height:auto;overflow:auto}
+.pm{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+.pm h1{font-size:24px;margin:0 0 4px}
+.pm label{display:block;font-weight:500;margin:14px 0 4px}
+.pm .row2{display:flex;gap:10px;flex-wrap:wrap}.pm .row2>div{flex:1;min-width:180px}
+.pm .card{margin-top:14px}
+.pm progress{width:100%;height:12px;accent-color:var(--ac)}
+.pm ul{margin:8px 0 0;padding-left:18px;max-height:260px;overflow:auto;font-size:13px;word-break:break-all}
+.pm .bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<main class="pm">
+  <h1>Переместить фотографии</h1>
+  <div class="muted" id="src" style="word-break:break-all"></div>
+  <div class="card" id="info">Читаю папку…</div>
+  <form id="f" hidden>
+    <label for="title">Название мероприятия (как в новости)</label>
+    <input class="inp" id="title" autocomplete="off" placeholder="например, Летний слёт православной молодёжи">
+    <div class="row2">
+      <div><label for="date">Дата начала</label><input class="inp" id="date" type="date"></div>
+      <div><label for="code">Код мероприятия (необязательно)</label><input class="inp" id="code" autocomplete="off" placeholder="СЛЕТ16"></div>
+    </div>
+    <label for="store">Фотоархив</label><input class="inp" id="store" autocomplete="off">
+    <label><input type="checkbox" id="copy"> Только скопировать, оригиналы оставить на месте</label>
+    <p><button class="btn pri" type="submit">Показать, что получится</button></p>
+  </form>
+  <div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const path=new URLSearchParams(location.search).get('path')||'';
+async function api(u,b){try{const r=await fetch('/api/app/photo_move/'+u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:undefined);return await r.json()}catch(e){return {error:'программа не отвечает'}}}
+const form=()=>({path,store:$('#store').value,date:$('#date').value,title:$('#title').value,code:$('#code').value,mode:$('#copy').checked?'copy':'move'});
+const fail=t=>{$('#out').innerHTML=`<div class="card bad">${esc(t)}</div>`};
+async function init(){
+  $('#src').textContent=path;
+  const st=await api('status');
+  if(st.state==='идёт'){$('#info').hidden=true;return watch()}
+  const d=await api('scan?path='+encodeURIComponent(path));
+  if(d.error){$('#info').innerHTML=`<span class="bad">${esc(d.error)}</span>`;return}
+  $('#info').innerHTML=`Фото: <b>${d.photos}</b>, видео: <b>${d.videos}</b>.`
+    +(d.days.length?` Дни съёмки: ${d.days.map(x=>esc(x[0].split('-').reverse().join('.'))+' – '+x[1]).join('; ')}.`:'')
+    +(d.without_time?` У ${d.without_time} файлов нет времени съёмки, порядок по дате файла.`:'')
+    +(d.days.length>1?'<br>Дней несколько: проверьте, что это одно мероприятие.':'')
+    +(d.other_count?`<br>Другие файлы (${d.other_count}) останутся на месте: ${d.other.slice(0,5).map(esc).join(', ')}${d.other_count>5?'…':''}`:'');
+  $('#title').value=d.title;$('#date').value=d.date;$('#store').value=d.store||'';
+  $('#copy').checked=d.mode==='copy';
+  $('#f').hidden=!(d.photos+d.videos);$('#title').focus();
+}
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();$('#out').innerHTML='<div class="card">Считаю…</div>';
+  const b=form(),p=await api('plan',b);
+  if(p.error||!p.ok)return fail(p.error);
+  const t=p.totals,verb=b.mode==='copy'?'Скопировать':'Переместить';
+  $('#out').innerHTML=`<div class="card"><div>Папка: <b>${esc(p.store)}\\${esc(p.folder)}</b>${p.exists?' (уже есть, файлы добавятся)':''}</div>
+    <div>${verb}: <b>${t.ok}</b>, ${Math.round(t.bytes/1e6)} МБ${t.already?` · повторов: ${t.already} (останутся на месте)`:''}${t.problem?` · <span class="bad">не получится: ${t.problem}</span>`:''}</div>
+    <ul>${p.files.map(r=>`<li>${esc(r.name_old)} → ${r.status==='ok'?esc(r.name_new):`<span class="${r.status==='problem'?'bad':'faint'}">${esc(r.note)}</span>`}</li>`).join('')}</ul>
+    <p>${t.ok?`<button class="btn pri" id="go">${verb} ${t.ok}</button>`:''}</p></div>`;
+  const go=$('#go');if(go)go.onclick=async()=>{go.disabled=true;const r=await api('start',Object.assign(b,{confirm:true}));if(r.error)return fail(r.error);watch()};
+});
+['title','date','code','store','copy'].forEach(i=>$('#'+i).addEventListener('input',()=>{$('#out').innerHTML=''}));
+async function watch(){
+  $('#f').hidden=true;
+  const s=await api('status');
+  if(s.error)return fail(s.error);
+  const word=s.mode==='copy'?'Копирую':'Переношу';
+  if(s.state==='идёт'){
+    $('#out').innerHTML=`<div class="card"><b>${word}: ${s.done} из ${s.total}</b><progress max="${s.total}" value="${s.done}"></progress><div class="faint">${esc(s.current)}</div></div>`;
+    return setTimeout(watch,700)}
+  const bad=s.failed||[];
+  $('#out').innerHTML=`<div class="card"><b>${s.state==='готово'?'Готово':'Остановилось с ошибкой'}: ${s.done-bad.length} из ${s.total}</b>
+    <div style="word-break:break-all">${esc(s.dst)}</div>${s.already?`<div>Повторы (${s.already}) остались в исходной папке.</div>`:''}
+    ${bad.length?`<ul class="bad">${bad.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    <p>${s.batch?'<button class="btn" id="undo">Отменить этот перенос</button>':''}</p></div>`;
+  const u=$('#undo');if(u)u.onclick=async()=>{u.disabled=true;
+    const r=await fetch('/api/app/photo_store/rollback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({batch:s.batch})}).then(x=>x.json());
+    $('#out').innerHTML=`<div class="card">${r.ok?`Возвращено на место: ${r.rolled_back}.`:'Не получилось: '+esc(r.error)}${(r.notes||[]).map(n=>`<div class="bad">${esc(n)}</div>`).join('')}</div>`};
+}
+init();
+</script>
+</body>
+</html>
