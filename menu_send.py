@@ -1,5 +1,5 @@
 # Меню проводника Архивариуса: «на разбор», «переименовать», «разобрать папку».
-# Запускается из реестра (HKCU\Software\Classes\...\shell\Arhivarius*) так:  pythonw menu_send.py <sort|rename|folder> "<путь>"
+# Запускается из реестра (HKCU\Software\Classes\...\shell\Arhivarius*) так:  pythonw menu_send.py <sort|rename|folder|photos> "<путь>"
 # Проводник вызывает команду отдельно для каждого выделенного файла; программа сама собирает их в одну партию.
 import json, os, sys, time, urllib.request, webbrowser
 
@@ -39,7 +39,7 @@ def main():
     if not res.get("ok"):
         say("Не получилось: " + str(res.get("error") or res))
     elif res.get("open"):
-        webbrowser.open("http://localhost:%d/app#/inbox" % PORT)
+        webbrowser.open("http://localhost:%d%s" % (PORT, res.get("url") or "/app#/inbox"))
 
 
 main()
